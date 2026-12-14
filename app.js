@@ -1,7 +1,18 @@
 import { installButton, install } from "./install.js";
-import { recipes } from "./recipes.mjs";
+import { recipes, stepsFor } from "./recipes.mjs";
 import { listen } from "./live.js";
-import { R, DAYS, DISH, search, ingredients, readPlan } from "./menu.mjs";
+import {
+  R,
+  DAYS,
+  DISH,
+  search,
+  ingredients,
+  readPlan,
+  orderDish,
+  orderName,
+  extras,
+  variant,
+} from "./menu.mjs";
 import { rpc, ls } from "./api.js";
 const $ = (s) => document.querySelector(s);
 const esc = (s) =>
@@ -83,7 +94,10 @@ function render() {
         `<button data-v="${v}" ${view === v ? 'aria-current="page"' : ""}>${icon(i)}${label}${v === "week" && S.plan.length ? `<small>${S.plan.length}</small>` : ""}</button>`,
     )
     .join("");
-  if (cooking && !S.plan.some((item) => item.dish === cooking.dish))
+  if (
+    cooking &&
+    !S.plan.some((item) => item.id === cooking.id && item.dish === cooking.dish)
+  )
     cooking = null;
   root.innerHTML =
     view === "kitchen"
@@ -118,7 +132,7 @@ function home() {
  <div class="intro"><h1>¿Qué te apetece<br> hoy, <em>Judith?</em></h1>
  <p>Tú eliges, él cocina y Mara supervisa.</p>
  <label class="search">${icon("search")}<input type="search" aria-label="Buscar platos, restaurantes o ingredientes" placeholder="Busca platos o ingredientes…" id="q" value="${esc(q)}"></label></div></section>
- ${slot ? `<button class="today" data-v="week">${icon("arrow-left")} Eligiendo para el ${slot.day.toLowerCase()} · ${slot.meal}</button>` : today.length ? `<button class="today" data-v="week">Hoy toca ${today.map((p) => esc(DISH[p.dish].n)).join(" + ")} ${icon("arrow-right")}</button>` : ""}
+ ${slot ? `<button class="today" data-v="week">${icon("arrow-left")} Eligiendo para el ${slot.day.toLowerCase()} · ${slot.meal}</button>` : today.length ? `<button class="today" data-v="week">Hoy toca ${today.map((p) => esc(orderName(p.dish))).join(" + ")} ${icon("arrow-right")}</button>` : ""}
  <div class="chips"><button data-filter="" aria-pressed="${!cur}">${icon("grid-2x2")}Todos</button>${R.map((r, i) => `<button data-filter="${r.id}" aria-pressed="${cur === r.id}"><span>${emoji[i]}</span>${i === 6 ? "A domicilio" : r.t}</button>`).join("")}</div>
  <section id="results">${results()}</section>`;
 }
@@ -132,7 +146,7 @@ function restaurants(list) {
   if (!list.length) return "";
   return `<div class="grid">${list
     .map((r) => {
-      const n = S.plan.filter((p) => DISH[p.dish].r.id === r.id).length;
+      const n = S.plan.filter((p) => orderDish(p.dish).r.id === r.id).length;
       return `<article><button class="card" data-filter="${r.id}"><div class="cover">${pic(r.id)}<span class="pill">${esc(r.t)}</span>${n ? `<span class="count">${n} esta semana</span>` : ""}</div>
  <div class="b"><h3>${esc(r.n)}<small>★ <b>5.0</b></small></h3><div class="meta">${icon("clock")}${esc(r.tm)} · ${esc(r.fee.replace("Envío: ", ""))}</div></div></button>
  <button class="fav" data-fav="${r.id}" aria-label="Favorito · ${esc(r.n)}" aria-pressed="${favorites.has(r.id)}">${icon("heart")}</button></article>`;
@@ -149,7 +163,7 @@ function vWeek() {
       ]
         .map((m) => {
           const L = S.plan.filter((p) => p.day === dy && p.meal === m);
-          return `<div class="slot"><div class="lbl">${m}</div>${L.length ? `<div style="flex:1;display:grid;gap:6px">${L.map((p) => `<div class="item"><div class="th" style="background:${DISH[p.dish]?.r.c || "#999"}">${pic(p.dish, DISH[p.dish]?.n || "?")}</div><span>${esc(DISH[p.dish]?.n || "?")}</span><button class="x" aria-label="Quitar" data-rm="${Number(p.id)}">×</button></div>`).join("")}</div>` : `<button class="add" data-slot="${dy}" data-meal="${m}">+ Elegir plato</button>`}</div>`;
+          return `<div class="slot"><div class="lbl">${m}</div>${L.length ? `<div style="flex:1;display:grid;gap:6px">${L.map((p) => `<div class="item"><div class="th" style="background:${orderDish(p.dish).r.c}">${pic(orderDish(p.dish).id)}</div><span>${esc(orderDish(p.dish).n)}${note(orderDish(p.dish))}</span><button class="x" aria-label="Quitar" data-rm="${Number(p.id)}">×</button></div>`).join("")}</div>` : `<button class="add" data-slot="${dy}" data-meal="${m}">+ Elegir plato</button>`}</div>`;
         })
         .join("")}</div>`,
   ).join("")}</div>
@@ -172,9 +186,7 @@ function text() {
   DAYS.forEach((dy) =>
     S.plan
       .filter((p) => p.day === dy)
-      .forEach(
-        (p) => (t += `• ${dy} (${p.meal}): ${DISH[p.dish]?.n || "?"}\n`),
-      ),
+      .forEach((p) => (t += `• ${dy} (${p.meal}): ${orderName(p.dish)}\n`)),
   );
   const L = shop();
   if (L.length) {
@@ -190,21 +202,84 @@ function modal(html) {
   dlg.showModal();
   dlg.scrollTop = 0;
 }
-function dish(id) {
+function note(d) {
+  return d.note ? `<small class="changes">${esc(d.note)}</small>` : "";
+}
+function customize(d) {
+  if (!d.ing.length) return "";
+  const chips = (names, on) =>
+    names
+      .map(
+        (name) =>
+          `<button type="button" class="ingredient" data-name="${esc(name)}" aria-pressed="${on}">${icon(on ? "check" : "plus")}${esc(name)}</button>`,
+      )
+      .join("");
+  return `<section class="custom">
+ <div class="customHead"><h3>A tu gusto</h3><button type="button" id="resetDish">Restablecer</button></div>
+ <div class="options" role="group" aria-label="Ingredientes de la receta">${chips(d.ing, true)}</div>
+ <details><summary>¿Algún extra? <span id="extraCount"></span></summary>
+ <div class="options" role="group" aria-label="Extras">${chips(extras[d.id], false)}</div></details>
+ <div id="selection" role="status"></div>
+ </section>`;
+}
+function dish(id, draft) {
   const d = DISH[id],
-    pick = slot
-      ? { ...slot }
-      : {
-          day: todayName(),
-          meal: new Date().getHours() < 17 ? "Comida" : "Cena",
-        };
+    pick =
+      draft?.pick ??
+      (slot
+        ? { ...slot }
+        : {
+            day: todayName(),
+            meal: new Date().getHours() < 17 ? "Comida" : "Cena",
+          });
   modal(`<div class="cover">${pic(id)}</div><div class="pad"><h2 id="title">${esc(d.n)}</h2><p>${esc(d.ds)}</p>
- <div class="ings">${d.ing.map((i) => `<span>${esc(i)}</span>`).join("")}</div>
+ ${customize(d)}
  <h3>¿Qué día?</h3><div class="seg">${DAYS.map((x) => `<button data-day="${x}" aria-label="${x}">${x.slice(0, 2)}</button>`).join("")}</div>
  <div class="seg"><button data-meal="Comida">Comida</button><button data-meal="Cena">Cena</button></div>
  <button class="pri full" id="add"></button>
  ${!code ? '<button id="link" class="full">Entrar en mi casa para enviar a Cocina</button>' : ""}</div>`);
+  let key = id;
+  const choices = [...dlg.querySelectorAll(".ingredient")];
+  function select(button, on) {
+    button.setAttribute("aria-pressed", on);
+    button.querySelector("svg").outerHTML = icon(on ? "check" : "plus");
+  }
+  if (draft) {
+    choices.forEach((button) =>
+      select(button, draft.names.includes(button.dataset.name)),
+    );
+    if (choices.length)
+      $(".custom details").open = draft.names.some((name) =>
+        extras[id].includes(name),
+      );
+  }
+  for (const button of choices)
+    button.onclick = () => {
+      select(button, button.getAttribute("aria-pressed") !== "true");
+      update();
+    };
+  if (choices.length)
+    $("#resetDish").onclick = () => {
+      choices.forEach((button) =>
+        select(button, d.ing.includes(button.dataset.name)),
+      );
+      update();
+    };
   function update() {
+    if (choices.length) {
+      const selected = choices
+        .filter((b) => b.getAttribute("aria-pressed") === "true")
+        .map((b) => b.dataset.name);
+      key = selected.length ? variant(id, selected) : null;
+      const count = selected.filter((name) => extras[id].includes(name)).length;
+      $("#extraCount").textContent = count ? "+" + count : "";
+      $("#selection").textContent = key
+        ? orderDish(key).note ||
+          "Receta original · Toca un ingrediente para quitarlo"
+        : "Elige al menos un ingrediente";
+      $("#add").disabled = !key;
+      $("#resetDish").disabled = key === id;
+    }
     for (const b of dlg.querySelectorAll(".seg button"))
       b.setAttribute(
         "aria-pressed",
@@ -221,20 +296,23 @@ function dish(id) {
     };
   if (!code)
     $("#link").onclick = () => {
+      const names = choices
+        .filter((b) => b.getAttribute("aria-pressed") === "true")
+        .map((b) => b.dataset.name);
       dlg.close();
-      account();
+      account("", () => dish(id, { names, pick }));
     };
   $("#add").onclick = () => {
     dlg.close();
     save(
       "je_add",
-      { p_day: pick.day, p_meal: pick.meal, p_dish: id },
-      (s) => s.plan.push({ ...pick, dish: id, id: Date.now() }),
+      { p_day: pick.day, p_meal: pick.meal, p_dish: key },
+      (s) => s.plan.push({ ...pick, dish: key, id: Date.now() }),
       YAY[Math.floor(Math.random() * YAY.length)],
     );
   };
 }
-function account(error = "") {
+function account(error = "", resume) {
   modal(`<div class="pad"><h2 id="title">Mi casa</h2>
  ${
    code
@@ -271,7 +349,7 @@ function account(error = "") {
       e.preventDefault();
       const key = $("form input").value;
       dlg.close();
-      connect(key);
+      connect(key, resume);
     };
 }
 function leave() {
@@ -285,7 +363,7 @@ function leave() {
   S = localPlan();
   go("home");
 }
-async function connect(key) {
+async function connect(key, resume) {
   busy = true;
   status();
   try {
@@ -302,12 +380,13 @@ async function connect(key) {
   } catch (e) {
     if (e.message === "auth") {
       if (ls.get("je-code") === key) ls.del("je-code");
-      account("Código no válido.");
-    } else account("No se pudo conectar. Vuelve a intentarlo.");
+      account("Código no válido.", resume);
+    } else account("No se pudo conectar. Vuelve a intentarlo.", resume);
   } finally {
     busy = false;
     status();
   }
+  if (code) resume?.();
 }
 let lastDay = todayName();
 let live = null,
@@ -358,15 +437,15 @@ function stopAwake() {
 }
 document.addEventListener("visibilitychange", keepAwake);
 function recipePanel() {
-  const d = DISH[cooking.dish],
-    steps = recipes[d.id],
+  const d = orderDish(cooking.dish),
+    steps = stepsFor(d),
     index = cooking.step;
   return `<section class="guide" id="guide" aria-label="Receta paso a paso">
  <div class="guidePhoto">${pic(d.id)}<button class="close" data-action="exit" aria-label="Cerrar receta">${icon("x")}</button></div>
- <div class="steps"><h2>${esc(d.n)}</h2>
+ <div class="steps"><h2>${esc(d.n)}</h2>${note(d)}
  <details><summary>Ingredientes · ${d.ing.length}</summary>${esc(d.ing.join(" · "))}</details>
  <div class="track">${steps.map((_, i) => `<i class="${i <= index ? "passed" : ""}"></i>`).join("")}</div>
- <div aria-live="polite"><b>Paso ${index + 1} de ${steps.length}</b><p>${steps[index]}</p></div>
+ <div aria-live="polite"><b>Paso ${index + 1} de ${steps.length}</b><p>${esc(steps[index])}</p></div>
  <div class="actions"><button data-action="prev" class="ghost" ${index === 0 ? "disabled" : ""}>${icon("arrow-left")}Anterior</button>
  <button data-action="next" class="pri">${index + 1 === steps.length ? "¡Listo!" : "Siguiente"}${icon(index + 1 === steps.length ? "check" : "arrow-right")}</button></div></div></section>`;
 }
@@ -399,10 +478,10 @@ function kitchen() {
      return `<section class="course"><h2>${meal} ${day === today ? "de hoy" : "del " + day.toLowerCase()}</h2>
  ${
    list
-     .map(({ dish }) => {
-       const d = DISH[dish];
-       return `<article class="ticket">${pic(dish)}<div><h3>${esc(d.n)}</h3><p>${esc(d.ing.join(" · ") || d.ds)}</p>
- ${recipes[dish] ? `<button class="pri" data-cook="${dish}">${cooking?.dish === dish ? "Continuar" : "Cocinar paso a paso"} ${icon("arrow-right")}</button>` : ""}</div></article>`;
+     .map(({ dish, id }) => {
+       const d = orderDish(dish);
+       return `<article class="ticket">${pic(d.id)}<div><h3>${esc(d.n)}</h3>${note(d)}<p>${esc(d.ing.join(" · ") || d.ds)}</p>
+ ${recipes[d.id] ? `<button class="pri" data-cook="${id}">${cooking?.id === id ? "Continuar" : "Cocinar paso a paso"} ${icon("arrow-right")}</button>` : ""}</div></article>`;
      })
      .join("") || '<p class="vacant">Aún no hay pedidos.</p>'
  }
@@ -457,7 +536,7 @@ async function refresh() {
         say(
           added.length
             ? added
-                .map((p) => `${p.day} · ${p.meal}: ${DISH[p.dish].n}`)
+                .map((p) => `${p.day} · ${p.meal}: ${orderName(p.dish)}`)
                 .join(" / ")
             : "Pedido retirado del menú",
         );
@@ -492,6 +571,19 @@ async function refresh() {
     if (pending) schedule();
   }
 }
+function unconfirmed(args) {
+  const summary = `${args.p_day} · ${args.p_meal} — ${orderName(args.p_dish)}`;
+  modal(`<div class="pad"><h2 id="title">Pedido sin confirmar</h2>
+ <p>Comprueba Mi semana antes de volver a pedir. También puedes compartir tu elección directamente.</p>
+ <p class="changes">${esc(summary)}</p>
+ <a class="pri full" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(summary)}">Compartir por WhatsApp</a>
+ <button class="full" id="checkOrder">Ver mi semana</button></div>`);
+  $("#checkOrder").onclick = () => {
+    dlg.close();
+    go("week");
+    schedule();
+  };
+}
 async function save(fn, args, change, message = "Guardado") {
   if (busy) {
     say("Actualizando, vuelve a intentarlo");
@@ -503,10 +595,24 @@ async function save(fn, args, change, message = "Guardado") {
   status();
   try {
     if (code) {
+      const previous = new Set(S.plan.map((p) => p.id));
       await rpc(code, fn, args);
       live?.notify();
       S = readPlan(await rpc(code, "je_get"));
       offline = false;
+      if (
+        fn === "je_add" &&
+        !S.plan.some(
+          (p) =>
+            !previous.has(p.id) &&
+            p.day === args.p_day &&
+            p.meal === args.p_meal &&
+            p.dish === args.p_dish,
+        )
+      ) {
+        unconfirmed(args);
+        return;
+      }
     } else {
       const next = structuredClone(S);
       change(next);
@@ -524,6 +630,7 @@ async function save(fn, args, change, message = "Guardado") {
     } else {
       offline = !!code;
       poll();
+      if (code && fn === "je_add") return unconfirmed(args);
       say(
         code
           ? "No se pudo confirmar. Actualiza Mi casa antes de repetir."
@@ -563,9 +670,16 @@ document.addEventListener("click", async (e) => {
   }
   if (b.dataset.cook || b.dataset.action) {
     const { cook, action } = b.dataset;
-    if (cook && cook !== cooking?.dish) cooking = { dish: cook, step: 0 };
+    if (cook && Number(cook) !== cooking?.id) {
+      const order = S.plan.find((row) => row.id === Number(cook));
+      if (!order) return;
+      cooking = { id: order.id, dish: order.dish, step: 0 };
+    }
     if (action === "prev") cooking.step = Math.max(0, cooking.step - 1);
-    if (action === "next" && ++cooking.step >= recipes[cooking.dish].length) {
+    if (
+      action === "next" &&
+      ++cooking.step >= stepsFor(orderDish(cooking.dish)).length
+    ) {
       cooking = null;
       say("¡A la mesa, Judith!");
     }

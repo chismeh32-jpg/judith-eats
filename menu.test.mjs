@@ -51,3 +51,60 @@ test("iconos PNG con las dimensiones declaradas y rutas relativas para Pages", (
     assert.equal(png.readUInt32BE(16) + "x" + png.readUInt32BE(20), sizes);
   }
 });
+import { options, variant, orderDish, orderName } from "./menu.mjs";
+import { stepsFor } from "./recipes.mjs";
+test("las variantes conservan sus ingredientes al guardar y leer el menú", () => {
+  for (const d of Object.values(DISH)) {
+    assert.equal(variant(d.id, d.ing), d.id);
+    const all = options(d.id);
+    assert.equal(all.length, new Set(all).size);
+    assert.ok(all.length < 26);
+    for (const name of all) {
+      const selected = all.filter((i) => i !== name);
+      const key = variant(d.id, selected);
+      const { plan } = readPlan({
+        plan: [{ day: "Domingo", meal: "Cena", dish: key, id: 8 }],
+        done: [],
+      });
+      assert.deepEqual(orderDish(plan[0].dish).ing, selected);
+      assert.ok(stepsFor(orderDish(key)).length);
+    }
+  }
+  assert.throws(() => variant("pizza", []));
+  for (const key of [
+    "pizza_v1_0",
+    "pizza_v1_zzzzz",
+    "__proto__",
+    "delivery_v1_1",
+    "pizza_v1_01",
+    "pizza_v2_1",
+  ])
+    assert.equal(orderDish(key), null);
+});
+test("dos pizzas en una cena tienen su propia receta y suman solo lo elegido", () => {
+  const first = variant("pizza", [
+    ...DISH.pizza.ing.filter((i) => i !== "Champiñones"),
+    "Piña",
+  ]);
+  const second = variant(
+    "pizza",
+    DISH.pizza.ing.filter((i) => i !== "Jamón york"),
+  );
+  const shopping = new Map(ingredients([{ dish: first }, { dish: second }]));
+  assert.equal(shopping.get("Champiñones").c, 1);
+  assert.equal(shopping.get("Mozzarella").c, 2);
+  assert.equal(shopping.get("Piña").c, 1);
+  assert.equal(shopping.get("Jamón york").c, 1);
+  assert.match(orderName(first), /Sin Champiñones · Extra de Piña/);
+  assert.doesNotMatch(stepsFor(orderDish(first)).join(" "), /champiñones/i);
+  assert.doesNotMatch(stepsFor(orderDish(second)).join(" "), /jamón/i);
+});
+test("hamburguesa sin cebolla con huevo", () => {
+  const key = variant("hamburguesa", [
+    ...DISH.hamburguesa.ing.filter((i) => i !== "Cebolla"),
+    "Huevos",
+  ]);
+  const steps = stepsFor(orderDish(key)).join(" ");
+  assert.match(steps, /huevo/i);
+  assert.doesNotMatch(steps, /cebolla/i);
+});

@@ -286,7 +286,7 @@ export function readPlan(data) {
       .filter(
         (p) =>
           p &&
-          Object.hasOwn(DISH, p.dish) &&
+          orderDish(p.dish) &&
           DAYS.includes(p.day) &&
           ["Comida", "Cena"].includes(p.meal) &&
           Number.isSafeInteger(Number(p.id)),
@@ -298,11 +298,86 @@ export function readPlan(data) {
 export function ingredients(plan) {
   const m = {};
   plan.forEach((p) => {
-    const d = DISH[p.dish];
+    const d = orderDish(p.dish);
     (d?.ing || []).forEach((i) => {
       (m[i] = m[i] || { c: 0, f: new Set() }).c++;
       m[i].f.add(d.n);
     });
   });
   return Object.entries(m).sort((a, b) => a[0].localeCompare(b[0], "es"));
+}
+
+// V1 stores a mask over the original ingredients followed by these extras.
+// Keep both lists in order. Change the version if any positions move.
+export const extras = {
+  pizza: [
+    "Bacon",
+    "Cebolla",
+    "Aceitunas",
+    "Piña",
+    "Atún",
+    "Pimiento rojo",
+    "Queso cheddar",
+    "Pepperoni",
+  ],
+  hamburguesa: [
+    "Huevos",
+    "Aguacate",
+    "Pepinillos",
+    "Jalapeños",
+    "Champiñones",
+    "Cebolla crujiente",
+    "Queso de cabra",
+  ],
+  bolonesa: ["Champiñones", "Zanahoria", "Orégano"],
+  carbonara: ["Champiñones", "Cebolla", "Queso de cabra"],
+  fajitas: ["Jalapeños", "Tomate", "Maíz"],
+  barquitos: ["Maíz", "Jalapeños", "Queso rallado"],
+  fideos: ["Huevos", "Champiñones", "Sésamo"],
+  bibimbap: ["Pepino", "Champiñones", "Sésamo"],
+  gimbap: ["Aguacate", "Atún", "Queso crema"],
+  buldak: ["Sésamo", "Maíz", "Champiñones"],
+  kebab: ["Queso de cabra", "Pepino", "Jalapeños"],
+  poke: ["Cebolla crujiente", "Zanahoria", "Queso crema"],
+  lentejas: ["Maíz", "Aguacate", "Aceitunas"],
+  delivery: [],
+};
+export function options(id) {
+  return [...DISH[id].ing, ...extras[id]];
+}
+export function variant(id, selected) {
+  const all = options(id);
+  const mask = all.reduce(
+    (bits, name, i) => (selected.includes(name) ? bits | (1 << i) : bits),
+    0,
+  );
+  if (mask === (1 << DISH[id].ing.length) - 1) return id;
+  if (!mask) throw new Error("Elige al menos un ingrediente");
+  return id + "_v1_" + mask.toString(36);
+}
+export function orderDish(key) {
+  if (typeof key !== "string") return null;
+  if (Object.hasOwn(DISH, key)) return DISH[key];
+  const match = /^([a-z]+)_v1_([a-z0-9]{1,5})$/.exec(key);
+  if (!match || !Object.hasOwn(DISH, match[1])) return null;
+  const [, id, raw] = match,
+    d = DISH[id],
+    all = options(id),
+    mask = parseInt(raw, 36);
+  if (!mask || mask >= 2 ** all.length || mask.toString(36) !== raw)
+    return null;
+  const ing = all.filter((_, i) => mask & (1 << i));
+  const removed = d.ing.filter((name) => !ing.includes(name));
+  const added = extras[id].filter((name) => ing.includes(name));
+  const note = [
+    removed.length ? "Sin " + removed.join(", ") : "",
+    added.length ? "Extra de " + added.join(", ") : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  return { ...d, ing, note };
+}
+export function orderName(key) {
+  const d = orderDish(key);
+  return d.note ? d.n + " (" + d.note + ")" : d.n;
 }

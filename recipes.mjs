@@ -78,3 +78,131 @@ export const recipes = {
     "Bate tres partes de aceite de oliva con una de vinagre. Aliña y conserva en la nevera hasta servir.",
   ],
 };
+
+// Build instructions from the selected ingredients, never from omitted ones.
+const prep = {
+  "Masa de pizza":
+    "Precalienta el horno y extiende la masa siguiendo las instrucciones del envase.",
+  "Pan de hamburguesa": "Abre el pan y tuesta las dos mitades.",
+  "Carne de hamburguesa":
+    "Cocina las hamburguesas de vacuno hasta alcanzar 71 °C en el centro.",
+  "Carne picada":
+    "Dora la carne picada y desmenúzala hasta que esté completamente hecha.",
+  "Carne de ternera":
+    "Saltea las tiras de ternera hasta que estén bien hechas.",
+  "Carne de kebab":
+    "Calienta la carne de kebab siguiendo el envase hasta que esté bien hecha.",
+  "Pechuga de pollo":
+    "En una tabla aparte corta el pollo en tiras y cocínalo hasta que alcance 74 °C en el centro.",
+  Salmón:
+    "Corta el salmón en dados en una tabla aparte y cocínalo hasta alcanzar 63 °C en el centro.",
+  Bacon: "Dora el bacon hasta que esté crujiente y resérvalo.",
+  Huevos: "Prepara una tortilla fina bien cuajada y córtala en tiras.",
+  Champiñones: "Limpia los champiñones, córtalos en láminas y saltéalos.",
+  Edamame: "Cuece el edamame según el paquete y retira las vainas.",
+  "Brotes de soja": "Cocina bien los brotes de soja.",
+  Espinacas: "Saltea las espinacas hasta que estén tiernas.",
+  "Lentejas cocidas": "Enjuaga las lentejas y déjalas escurrir.",
+  "Tomate triturado":
+    "Cocina el tomate triturado a fuego suave unos 15 minutos.",
+  "Tortillas de trigo": "Calienta las tortillas unos segundos por cada lado.",
+  "Barquitos de tortilla": "Calienta los barquitos según el paquete.",
+  "Pan de pita": "Tuesta el pan de pita y ábrelo con cuidado.",
+  Atún: "Escurre el atún de la lata y desmenúzalo.",
+  Mozzarella: "Escurre la mozzarella y córtala en trozos.",
+};
+export function stepsFor(d) {
+  if (!d.note) return recipes[d.id];
+  const has = (name) => d.ing.includes(name);
+  const steps = [];
+  const cut = d.ing.filter((i) =>
+    [
+      "Tomate",
+      "Pimiento rojo",
+      "Pimiento verde",
+      "Cebolla",
+      "Cebolla morada",
+      "Lechuga",
+      "Mango",
+      "Pepino",
+      "Aguacate",
+      "Zanahoria",
+      "Col lombarda",
+      "Cebolleta",
+      "Ajo",
+      "Piña",
+    ].includes(i),
+  );
+  if (cut.length)
+    steps.push(
+      "Lava, pela cuando haga falta y corta en trozos pequeños estos ingredientes: " +
+        cut.join(", ") +
+        ".",
+    );
+  for (const name of d.ing) {
+    if (
+      [
+        "Arroz",
+        "Tallarines",
+        "Macarrones",
+        "Fideos chinos",
+        "Fideos Buldak",
+      ].includes(name)
+    )
+      steps.push(
+        "Cuece según el tiempo del envase y escurre si es necesario: " +
+          name +
+          ".",
+      );
+    else if (name === "Huevos" && d.id === "hamburguesa")
+      steps.push("Fríe el huevo hasta que la clara y la yema estén cuajadas.");
+    else if (name === "Huevos" && d.id === "carbonara")
+      steps.push(
+        "Bate el huevo pasteurizado. Incorpóralo al final y cocina la mezcla hasta alcanzar 71 °C.",
+      );
+    else if (prep[name]) steps.push(prep[name]);
+  }
+  if (d.id === "pizza" && has("Masa de pizza")) {
+    const toppings = d.ing.slice(1);
+    if (toppings.length)
+      steps.push(
+        "Reparte sobre la masa, en este orden: " + toppings.join(", ") + ".",
+      );
+    steps.push(
+      "Hornea según el envase hasta que la masa esté bien cocida y dorada. Deja reposar un minuto antes de cortar.",
+    );
+  } else if (d.id === "hamburguesa" && has("Pan de hamburguesa")) {
+    const filling = d.ing.slice(1);
+    if (filling.length)
+      steps.push(
+        "Monta la hamburguesa con " +
+          filling.join(", ") +
+          ". Cierra el pan y sirve enseguida.",
+      );
+  } else {
+    const base = {
+      "Tortillas de trigo": "Rellena las tortillas",
+      "Barquitos de tortilla": "Rellena los barquitos",
+      "Pan de pita": "Rellena el pan de pita",
+      "Alga nori": "Rellena el alga nori, enrolla y corta en rodajas",
+    };
+    const wrap = Object.keys(base).find(has);
+    if (wrap && d.ing.length > 1)
+      steps.push(
+        "Reúne " +
+          d.ing.filter((i) => i !== wrap).join(", ") +
+          ". " +
+          base[wrap] +
+          ".",
+      );
+    else
+      steps.push(
+        (["fideos", "buldak", "bolonesa", "carbonara", "fajitas"].includes(d.id)
+          ? "Mezcla en la sartén y sirve bien caliente: "
+          : "Presenta en el plato: ") +
+          d.ing.join(", ") +
+          ".",
+      );
+  }
+  return steps;
+}

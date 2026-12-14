@@ -42,3 +42,9 @@ npx esbuild node_modules/@supabase/realtime-js/dist/module/index.js --bundle --f
 ```
 
 Copia el resultado en `assets` junto a las licencias de Realtime, Phoenix y tslib.
+
+## Platos a tu gusto
+
+En un plato casero, toca los ingredientes que quieras quitar, abre «¿Algún extra?» para añadir otros y confirma el día y la comida. «Restablecer» recupera la receta original. Cada pedido se personaliza por separado. Los cambios se reflejan en Mi semana, Cocina, Compra y en el texto para compartir. Las recetas adaptadas son orientativas.
+
+Para los dos móviles usa la misma versión de la app. Las recetas originales conservan su identificador habitual. Las personalizadas envían en `p_dish` el identificador, `_v1_` y una máscara en base 36 sobre la lista original seguida de sus extras. Mantén estable el orden de ambas listas para leer pedidos anteriores. La RPC `je_add` debe permitir estas variantes y `je_get` devolverlas intactas. Si el servidor restringe los identificadores a un catálogo fijo, habrá que adaptar su validación. La app comprueba la respuesta y ofrece compartir el resumen si no se confirma el pedido.

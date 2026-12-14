@@ -1061,3 +1061,96 @@ summary {
     padding: 0 12px;
   }
 }
+.custom {
+  margin-bottom: 20px;
+}
+.customHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+.customHead h3 {
+  margin: 0;
+}
+#resetDish {
+  padding: 0 6px;
+  font-size: 14px;
+  color: var(--red);
+}
+#resetDish:disabled {
+  color: var(--muted);
+  background: none;
+  cursor: default;
+}
+.options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.ingredient {
+  padding: 0 12px;
+  min-height: 40px;
+  font-size: 14px;
+  border: 1px solid var(--line);
+  color: var(--muted);
+  gap: 5px;
+}
+.ingredient svg {
+  width: 16px;
+  height: 16px;
+}
+.ingredient[aria-pressed="true"] {
+  color: var(--ink);
+  border-color: #ed8355;
+  background: var(--soft);
+}
+.ingredient[aria-pressed="true"] svg,
+#extraCount {
+  color: var(--red);
+}
+.custom summary {
+  padding: 9px 0;
+  margin: 6px 0;
+  color: var(--ink);
+}
+#selection,
+.changes {
+  display: block;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.45;
+  font-weight: 650;
+  margin-top: 8px;
+}
+.changes {
+  background: var(--soft);
+  border-radius: 10px;
+  padding: 7px 10px;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+#add:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+dialog:has(.custom) .cover {
+  height: clamp(100px, 17vh, 155px);
+}
+dialog:has(.custom) .pad {
+  padding-top: 18px;
+}
+dialog:has(.custom) p {
+  margin: 6px 0;
+}
+.today {
+  white-space: normal;
+  height: auto;
+}
+.custom > .options .ingredient[aria-pressed="false"] {
+  text-decoration: line-through;
+  background: var(--bg);
+}
+.custom details .ingredient[aria-pressed="true"] {
+  background: var(--soft);
+}
