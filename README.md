@@ -1,4 +1,6 @@
-# Judith Eats
+# JudEat
+
+Se lee como «Judith» y lleva dentro *eat*.
 
 Dos móviles, una cena. Web estática para GitHub Pages con un catálogo de restaurantes caseros y un menú semanal compartido mediante Supabase.
 

@@ -130,15 +130,15 @@ h3 {
 .brand {
   font-size: 30px;
   padding: 0;
-  gap: 5px;
+  gap: 0;
   letter-spacing: -0.06em;
 }
 .brand:hover {
   background: none;
 }
 .brand img {
-  width: 46px;
-  margin-right: 6px;
+  width: 411px;
+  margin-right: 11px;
 }
 .brand span,
 em {

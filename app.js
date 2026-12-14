@@ -178,7 +178,7 @@ function vShop() {
  }</div>`;
 }
 function text() {
-  let t = "*Judith Eats — menú de la semana*\n";
+  let t = "*JudEat — menú de la semana*\n";
   DAYS.forEach((dy) =>
     S.plan
       .filter((p) => p.day === dy)
@@ -303,7 +303,7 @@ function problem(e) {
 function gate(message = "") {
   document.body.classList.add("locked");
   root.innerHTML = `<section class="gate"><img src="assets/mara-180.png" alt="Mara">
- <h1>Judith <em>Eats</em></h1><p>El menú de casa, solo para vosotros.</p>
+ <h1>Jud<em>Eat</em></h1><p>El menú de casa, solo para vosotros.</p>
  <form><label>Tu código personal<input type="password" id="secret" autocomplete="current-password" maxlength="64" required minlength="10" autocapitalize="off" spellcheck="false"></label>
  <label class="remember"><input id="remember" type="checkbox" checked>Recordar este dispositivo (no caduca)</label>
  <label id="nickname">Nombre del dispositivo<input id="device" maxlength="40" placeholder="Mi móvil" autocomplete="off"></label>
@@ -394,7 +394,7 @@ function account() {
  ${me ? `<p>Has entrado como <strong>${esc(me)}</strong>.</p>` : ""}<p>${offline ? "Sin conexión. Mostrando el último menú recibido." : "Menú compartido con tu casa."}</p>
  <div class="actions"><button class="ghost" id="refresh">Actualizar</button><button class="ghost" id="leave">Cerrar sesión</button></div>
  <section class="preferences">
- <label for="start">Al abrir Judith Eats</label>
+ <label for="start">Al abrir JudEat</label>
  <select id="start">${Object.entries(tabs)
    .map(
      ([v, [, label]]) =>

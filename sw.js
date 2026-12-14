@@ -1,7 +1,7 @@
 // Cache public files only. Never persist invitation URLs, RPCs or household data.
 const base = new URL(self.registration.scope);
 const prefix = "judith-eats-" + base.pathname + "-";
-const version = prefix + "v5";
+const version = prefix + "v6";
 const files = [
   "index.html",
   "manifest.webmanifest",

@@ -1,7 +1,7 @@
 {
   "id": "./",
-  "name": "Judith Eats",
-  "short_name": "Judith Eats",
+  "name": "JudEat",
+  "short_name": "JudEat",
   "description": "Elige tus platos, organiza la semana y recibe los pedidos en Cocina.",
   "lang": "es",
   "start_url": "./",
