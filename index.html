@@ -46,7 +46,8 @@ header .top{display:flex;align-items:center;gap:10px}
 .today b{font:800 22px/1.1 "Baloo 2",sans-serif}
 .today small{display:block;font-weight:600;opacity:.8}
 .today .pic{width:64px;height:64px;border-radius:16px;flex:none;overflow:hidden;background:var(--red);display:grid;place-items:center;color:#fff;font:800 28px "Baloo 2"}
-.today .pic img{width:100%;height:100%;object-fit:cover}
+.today .pic,.chip .dot,.slot .item .th{position:relative}
+.today .pic img,.chip .dot img,.slot .item .th img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 
 /* chips */
 .chips{display:flex;gap:10px;padding:18px 0 4px}
