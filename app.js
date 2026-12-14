@@ -12,8 +12,8 @@ import {
   orderName,
   extras,
   variant,
-} from "./menu.mjs";
-import { rpc, ls } from "./api.js";
+} from "./menu.mjs?v=3";
+import { access, rpc, ls } from "./api.js?v=3";
 const $ = (s) => document.querySelector(s);
 const esc = (s) =>
   String(s).replace(
@@ -45,15 +45,8 @@ const icon = (name) =>
   `<svg aria-hidden="true"><use href="assets/icons.svg#${name}"/></svg>`;
 const pic = (id) => `<img src="img/${id}.jpg" alt="" loading="lazy">`;
 const empty = () => ({ plan: [], done: [] });
-function localPlan() {
-  try {
-    return readPlan(JSON.parse(ls.get("je-local")));
-  } catch {
-    return empty();
-  }
-}
 let pollTimer;
-let S = localPlan(),
+let S = empty(),
   code = null,
   busy = false,
   offline = false;
@@ -87,6 +80,7 @@ function status() {
   document.body.classList.toggle("busy", busy);
 }
 function render() {
+  if (!code) return;
   status();
   $("nav").innerHTML = Object.entries(tabs)
     .map(
@@ -111,6 +105,7 @@ function render() {
             : home();
 }
 function go(v) {
+  if (!code) return;
   if (v !== "kitchen") {
     stopAwake();
     cooking = null;
@@ -222,36 +217,25 @@ function customize(d) {
  <div id="selection" role="status"></div>
  </section>`;
 }
-function dish(id, draft) {
+function dish(id) {
   const d = DISH[id],
-    pick =
-      draft?.pick ??
-      (slot
-        ? { ...slot }
-        : {
-            day: todayName(),
-            meal: new Date().getHours() < 17 ? "Comida" : "Cena",
-          });
+    pick = slot
+      ? { ...slot }
+      : {
+          day: todayName(),
+          meal: new Date().getHours() < 17 ? "Comida" : "Cena",
+        };
   modal(`<div class="cover">${pic(id)}</div><div class="pad"><h2 id="title">${esc(d.n)}</h2><p>${esc(d.ds)}</p>
  ${customize(d)}
  <h3>¿Qué día?</h3><div class="seg">${DAYS.map((x) => `<button data-day="${x}" aria-label="${x}">${x.slice(0, 2)}</button>`).join("")}</div>
  <div class="seg"><button data-meal="Comida">Comida</button><button data-meal="Cena">Cena</button></div>
  <button class="pri full" id="add"></button>
- ${!code ? '<button id="link" class="full">Entrar en mi casa para enviar a Cocina</button>' : ""}</div>`);
+ </div>`);
   let key = id;
   const choices = [...dlg.querySelectorAll(".ingredient")];
   function select(button, on) {
     button.setAttribute("aria-pressed", on);
     button.querySelector("svg").outerHTML = icon(on ? "check" : "plus");
-  }
-  if (draft) {
-    choices.forEach((button) =>
-      select(button, draft.names.includes(button.dataset.name)),
-    );
-    if (choices.length)
-      $(".custom details").open = draft.names.some((name) =>
-        extras[id].includes(name),
-      );
   }
   for (const button of choices)
     button.onclick = () => {
@@ -286,7 +270,7 @@ function dish(id, draft) {
         b.dataset.day === pick.day || b.dataset.meal === pick.meal,
       );
     $("#add").textContent =
-      `${code ? "Pedir para el" : "Guardar aquí ·"} ${pick.day.toLowerCase()} · ${pick.meal}`;
+      `Pedir para el ${pick.day.toLowerCase()} · ${pick.meal}`;
   }
   update();
   for (const b of dlg.querySelectorAll(".seg button"))
@@ -294,32 +278,118 @@ function dish(id, draft) {
       Object.assign(pick, b.dataset);
       update();
     };
-  if (!code)
-    $("#link").onclick = () => {
-      const names = choices
-        .filter((b) => b.getAttribute("aria-pressed") === "true")
-        .map((b) => b.dataset.name);
-      dlg.close();
-      account("", () => dish(id, { names, pick }));
-    };
   $("#add").onclick = () => {
     dlg.close();
     save(
       "je_add",
       { p_day: pick.day, p_meal: pick.meal, p_dish: key },
-      (s) => s.plan.push({ ...pick, dish: key, id: Date.now() }),
+
       YAY[Math.floor(Math.random() * YAY.length)],
     );
   };
 }
-function account(error = "", resume) {
+const SESSION = "je-session-v1";
+function problem(e) {
+  return (
+    {
+      auth: "Código incorrecto o sesión caducada.",
+      confirm: "Revisa el código actual.",
+      limited: "Demasiados intentos. Espera 15 minutos para volver a entrar.",
+    }[e.message] ||
+    "No se pudo conectar. Comprueba tu conexión e inténtalo de nuevo."
+  );
+}
+function gate(message = "") {
+  document.body.classList.add("locked");
+  root.innerHTML = `<section class="gate"><img src="assets/mara-180.png" alt="Mara">
+ <h1>Judith <em>Eats</em></h1><p>El menú de casa, solo para vosotros.</p>
+ <form><label>Código de casa<input type="password" id="secret" autocomplete="current-password" maxlength="64" required minlength="10" autocapitalize="off" spellcheck="false"></label>
+ <label class="remember"><input id="remember" type="checkbox">Confiar en este dispositivo durante 90 días</label>
+ <label id="nickname" hidden>Nombre del dispositivo<input id="device" maxlength="40" placeholder="Mi móvil" autocomplete="off"></label>
+ <p class="notice" role="alert">${esc(message)}</p>
+ <button class="pri full">Entrar en casa ${icon("arrow-right")}</button></form></section>`;
+  const form = root.querySelector("form");
+  $("#remember").onchange = (e) => ($("#nickname").hidden = !e.target.checked);
+  form.onsubmit = (e) => {
+    e.preventDefault();
+    if (busy) return;
+    const secret = $("#secret").value.trim();
+    $("#secret").value = "";
+    connect(secret, {
+      remember: $("#remember").checked,
+      label:
+        $("#device").value.trim() ||
+        (/Mobile|Android/i.test(navigator.userAgent) ? "Móvil" : "Ordenador"),
+    });
+  };
+}
+function leave(message = "Sesión cerrada.") {
+  if (ls.get(SESSION) === code) ls.del(SESSION);
+  clearTimeout(pollTimer);
+  live?.close();
+  live = null;
+  connected = false;
+  pending = false;
+  stopAwake();
+  audio?.close();
+  audio = null;
+  revision++;
+  code = null;
+  offline = false;
+  busy = false;
+  S = empty();
+  slot = null;
+  cur = null;
+  q = "";
+  cooking = null;
+  selectedDay = null;
+  if (dlg.open) dlg.close();
+  dlg.replaceChildren();
+  $("nav").replaceChildren();
+  toast.textContent = "";
+  toast.classList.remove("show");
+  gate(message);
+}
+function subscribe(channel) {
+  live?.close();
+  live = listen(channel, schedule, (value) => {
+    connected = value;
+    poll();
+    if (view === "kitchen" && code) render();
+  });
+}
+async function connect(secret, login) {
+  busy = true;
+  const submit = root.querySelector("form button");
+  if (submit) {
+    submit.disabled = true;
+    submit.textContent = "Entrando…";
+  }
+  try {
+    const auth = await access(login ? "login" : "resume", secret, login);
+    const token = login ? auth.token : secret;
+    if (!/^[a-f0-9]{64}$/.test(token) || !auth.channel) throw new Error("auth");
+    const data = readPlan(await rpc(token, "je_get"));
+    code = token;
+    S = data;
+    if (login?.remember) ls.set(SESSION, token);
+    document.body.classList.remove("locked");
+    busy = false;
+    go(view);
+    subscribe(auth.channel);
+    if (login?.remember && ls.get(SESSION) !== token)
+      say("El navegador no ha podido recordar este móvil.");
+  } catch (e) {
+    busy = false;
+    if (!login && e.message === "auth" && ls.get(SESSION) === secret)
+      ls.del(SESSION);
+    gate(problem(e));
+  }
+}
+function account() {
   modal(`<div class="pad"><h2 id="title">Mi casa</h2>
- ${
-   code
-     ? `<p>${offline ? "No se ha podido actualizar la semana." : "Menú compartido con tu casa."}</p><button class="pri" id="refresh">Actualizar</button> <button class="ghost" id="leave">Salir de casa</button>`
-     : `<p>Tu menú se guarda en este dispositivo. Para ver la semana compartida, introduce el código de casa. Los dos menús se mantienen separados.</p>
- <form><input type="password" aria-label="Código de casa" placeholder="Código de casa" required pattern="[A-Za-z0-9]{10,64}" maxlength="64" autocomplete="off"><p role="alert">${error}</p><button class="pri">Entrar en casa</button></form>`
- }
+ <p>${offline ? "Sin conexión. Mostrando el último menú recibido." : "Menú compartido con tu casa."}</p>
+ <div class="actions"><button class="ghost" id="refresh">Actualizar</button><button class="ghost" id="leave">Cerrar sesión</button></div>
  <section class="preferences">
  <label for="start">Al abrir Judith Eats</label>
  <select id="start">${Object.entries(tabs)
@@ -328,65 +398,111 @@ function account(error = "", resume) {
        `<option value="${v}" ${v === (ls.get("je-start") || "home") ? "selected" : ""}>${label}</option>`,
    )
    .join("")}</select>
- ${installButton()}</section></div>`);
+ ${installButton()}</section>
+ <section class="preferences"><h3>Acceso y seguridad</h3>
+ <button class="full ghost" id="devices">Dispositivos conectados</button>
+ <button class="full ghost" id="rotate">Cambiar código de casa</button></section></div>`);
   $("#start").onchange = (e) => ls.set("je-start", e.target.value);
   if ($("#install"))
     $("#install").onclick = () => {
       dlg.close();
       install(modal);
     };
-  if (code) {
-    $("#refresh").onclick = () => {
-      dlg.close();
-      refresh();
-    };
-    $("#leave").onclick = () => {
-      dlg.close();
-      leave();
-    };
-  } else
-    $("form").onsubmit = (e) => {
-      e.preventDefault();
-      const key = $("form input").value;
-      dlg.close();
-      connect(key, resume);
-    };
+  $("#refresh").onclick = () => {
+    dlg.close();
+    refresh();
+  };
+  $("#leave").onclick = async () => {
+    const token = code;
+    leave();
+    try {
+      await access("logout", token);
+    } catch {
+      if (!code)
+        gate(
+          "Sesión cerrada aquí. Sin confirmación del servidor, puedes revocarla desde otro móvil.",
+        );
+    }
+  };
+  $("#devices").onclick = devices;
+  $("#rotate").onclick = () => manage();
 }
-function leave() {
-  live?.close();
-  live = null;
-  connected = false;
-  revision++;
-  code = null;
-  offline = false;
-  ls.del("je-code");
-  S = localPlan();
-  go("home");
-}
-async function connect(key, resume) {
-  busy = true;
-  status();
+async function devices() {
+  const token = code;
+  modal(
+    '<div class="pad"><h2 id="title">Dispositivos</h2><p id="list">Cargando…</p></div>',
+  );
   try {
-    S = readPlan(await rpc(key, "je_get"));
-    code = key;
-    ls.set("je-code", key);
-    ls.del("je-cache");
-    go(view);
-    live = listen(key, schedule, (value) => {
-      connected = value;
-      poll();
-      if (view === "kitchen") render();
+    const rows = await access("devices", token);
+    if (token !== code || !dlg.open || !$("#list")) return;
+    const fmt = (value) =>
+      new Date(value).toLocaleString("es-ES", {
+        dateStyle: "short",
+        timeStyle: "short",
+      });
+    $("#list").outerHTML = `<div class="sessions">${rows
+      .map(
+        (
+          d,
+        ) => `<div><strong>${esc(d.label)}${d.current ? " · Este dispositivo" : ""}</strong>
+ <small>Entrada del ${fmt(d.issued)}<br>Caduca el ${fmt(d.expires)}</small>
+ ${d.current ? "" : '<button class="ghost">Revocar acceso</button>'}</div>`,
+      )
+      .join("")}</div>`;
+    dlg.querySelectorAll(".sessions>div").forEach((el, i) => {
+      const b = el.querySelector("button");
+      if (b) b.onclick = () => manage(rows[i]);
     });
   } catch (e) {
-    if (e.message === "auth") {
-      if (ls.get("je-code") === key) ls.del("je-code");
-      account("Código no válido.", resume);
-    } else account("No se pudo conectar. Vuelve a intentarlo.", resume);
-  } finally {
-    busy = false;
-    status();
+    if (token === code) {
+      if (e.message === "auth") leave(problem(e));
+      else if ($("#list")) $("#list").textContent = problem(e);
+    }
   }
-  if (code) resume?.();
+}
+function manage(device) {
+  const replacement = device
+    ? null
+    : Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) =>
+        b.toString(16).padStart(2, "0"),
+      ).join("");
+  modal(`<div class="pad"><h2 id="title">${device ? "Revocar acceso" : "Nuevo código"}</h2>
+ <p>${device ? `Se cerrará la sesión de <strong>${esc(device.label)}</strong>. Si alguien conoce el código, cámbialo para impedir que vuelva a entrar.` : "Guarda este código de 32 caracteres en tu gestor de contraseñas y compártelo en privado con Judith. Al confirmar, se cerrarán las demás sesiones."}</p>
+ <form id="manage">${device ? "" : `<input readonly aria-label="Nuevo código" value="${replacement}"><label class="remember"><input type="checkbox" required>He guardado el nuevo código</label>`}
+ <label>Código de casa actual<input id="confirmSecret" type="password" autocomplete="off" required maxlength="64"></label>
+ <p class="notice" role="alert"></p>
+ <button class="pri full">${device ? "Confirmar revocación" : "Activar nuevo código"}</button></form></div>`);
+  const form = $("#manage"),
+    token = code;
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    const confirm = $("#confirmSecret").value.trim();
+    $("#confirmSecret").value = "";
+    const button = form.querySelector("button");
+    button.disabled = true;
+    try {
+      const result = await access(device ? "revoke" : "rotate", token, {
+        confirm,
+        id: device?.id,
+        replacement,
+      });
+      if (code !== token) return;
+      live?.notify();
+      if (!device) subscribe(result.channel);
+      if (form.isConnected) dlg.close();
+      say(
+        device
+          ? "Acceso revocado"
+          : "Código cambiado. Las otras sesiones se han cerrado.",
+      );
+    } catch (err) {
+      if (code !== token) return;
+      if (err.message === "auth") leave(problem(err));
+      else form.querySelector(".notice").textContent = problem(err);
+    } finally {
+      button.disabled = false;
+    }
+  };
 }
 let lastDay = todayName();
 let live = null,
@@ -453,18 +569,16 @@ function kitchen() {
   const today = todayName(),
     day = selectedDay || today;
   const orders = S.plan.filter((p) => p.day === day);
-  const liveLabel = !code
-    ? "En este dispositivo"
-    : offline
-      ? "Sin conexión"
-      : connected
-        ? "En directo"
-        : "Actualización automática";
+  const liveLabel = offline
+    ? "Sin conexión"
+    : connected
+      ? "En directo"
+      : "Actualización automática";
   return `<section class="chef">
  <div><span class="signal" role="status"><i class="${code && !offline ? "online" : ""}"></i>${liveLabel}</span>
  <h1>Cocina</h1>
- <p>${!code ? "Usa el mismo código que Judith para recibir sus pedidos." : offline ? "Último menú recibido. Intentando reconectar…" : "Mara te avisa si cambia el pedido. Deja la app abierta."}</p>
- <div class="actions">${!code ? '<button class="pri" id="join">Entrar en mi casa</button>' : ""}<button class="ghost" id="sound" aria-pressed="${!!audio}">${audio ? "Silenciar" : "Activar sonido"}</button>
+ <p>${offline ? "Último menú recibido. Intentando reconectar…" : "Mara te avisa si cambia el pedido. Deja la app abierta."}</p>
+ <div class="actions"><button class="ghost" id="sound" aria-pressed="${!!audio}">${audio ? "Silenciar" : "Activar sonido"}</button>
  ${navigator.wakeLock ? `<button class="ghost" id="awake" aria-pressed="${!!wakeLock}">${wakeLock ? "Pantalla activa" : "Mantener pantalla encendida"}</button>` : ""}</div></div>
  </section>
  ${cooking ? recipePanel() : ""}
@@ -505,17 +619,14 @@ function chime() {
 }
 function schedule() {
   pending = true;
-  if (!busy && !reading && !document.hidden && !dlg.open) refresh();
+  if (!busy && !reading && !document.hidden) refresh();
 }
 dlg.addEventListener("close", () => {
+  if (!dlg.open) dlg.replaceChildren();
   if (pending) schedule();
 });
 async function refresh() {
-  if (!code && lastDay !== todayName() && !dlg.open) {
-    lastDay = todayName();
-    render();
-  }
-  if (busy || reading || !code || dlg.open || document.hidden) return;
+  if (busy || reading || !code || document.hidden) return;
   reading = true;
   pending = false;
   const version = revision;
@@ -558,8 +669,7 @@ async function refresh() {
   } catch (e) {
     if (version !== revision) return;
     if (e.message === "auth") {
-      leave();
-      if (!dlg.open) account("Código no válido.");
+      leave(problem(e));
     } else {
       offline = true;
       poll();
@@ -568,7 +678,7 @@ async function refresh() {
   } finally {
     reading = false;
     status();
-    if (pending) schedule();
+    if (pending && code) schedule();
   }
 }
 function unconfirmed(args) {
@@ -584,7 +694,7 @@ function unconfirmed(args) {
     schedule();
   };
 }
-async function save(fn, args, change, message = "Guardado") {
+async function save(fn, args, message = "Guardado") {
   if (busy) {
     say("Actualizando, vuelve a intentarlo");
     render();
@@ -594,11 +704,16 @@ async function save(fn, args, change, message = "Guardado") {
   revision++;
   status();
   try {
-    if (code) {
+    if (!code) return;
+    const activeToken = code;
+    {
       const previous = new Set(S.plan.map((p) => p.id));
-      await rpc(code, fn, args);
+      await rpc(activeToken, fn, args);
+      if (activeToken !== code) return;
       live?.notify();
-      S = readPlan(await rpc(code, "je_get"));
+      const saved = readPlan(await rpc(activeToken, "je_get"));
+      if (activeToken !== code) return;
+      S = saved;
       offline = false;
       if (
         fn === "je_add" &&
@@ -613,20 +728,12 @@ async function save(fn, args, change, message = "Guardado") {
         unconfirmed(args);
         return;
       }
-    } else {
-      const next = structuredClone(S);
-      change(next);
-      localStorage.setItem("je-local", JSON.stringify(next));
-      S = next;
     }
     if (fn === "je_add" && slot) go("week");
-    say(
-      fn === "je_add" && !code ? "Guardado solo en este dispositivo" : message,
-    );
+    say(message);
   } catch (e) {
     if (e.message === "auth") {
-      leave();
-      account("Código no válido.");
+      leave(problem(e));
     } else {
       offline = !!code;
       poll();
@@ -640,7 +747,7 @@ async function save(fn, args, change, message = "Guardado") {
   } finally {
     busy = false;
     render();
-    if (pending) schedule();
+    if (pending && code) schedule();
   }
 }
 document.addEventListener("click", async (e) => {
@@ -649,7 +756,7 @@ document.addEventListener("click", async (e) => {
     dlg.close();
     return;
   }
-  if (!b || dlg.contains(b)) return;
+  if (!code || !b || dlg.contains(b)) return;
   if (busy) {
     say("Espera a que termine el guardado");
     return;
@@ -694,7 +801,7 @@ document.addEventListener("click", async (e) => {
   if (v) {
     go(v);
     if (v === "kitchen") schedule();
-  } else if (b.id === "account" || b.id === "join") account();
+  } else if (b.id === "account") account();
   else if (b.id === "sound") {
     if (audio) {
       audio.close();
@@ -738,7 +845,7 @@ document.addEventListener("click", async (e) => {
     save(
       "je_remove",
       { p_id: +rm },
-      (s) => (s.plan = s.plan.filter((p) => p.id !== +rm)),
+
       "Plato eliminado",
     );
   else if (b.id === "clr") {
@@ -747,7 +854,7 @@ document.addEventListener("click", async (e) => {
     );
     $("#confirm").onclick = () => {
       dlg.close();
-      save("je_clear", {}, (s) => Object.assign(s, empty()), "Semana vacía");
+      save("je_clear", {}, "Semana vacía");
     };
   } else if (b.id === "copy") {
     try {
@@ -768,23 +875,13 @@ root.onchange = (e) => {
   const k = e.target.dataset.k,
     v = e.target.checked;
   if (k)
-    save(
-      "je_toggle",
-      { p_item: k, p_done: v },
-      (s) => {
-        s.done = s.done.filter((x) => x !== k);
-        if (v) s.done.push(k);
-      },
-      v ? "Al carrito" : "Pendiente",
-    );
+    save("je_toggle", { p_item: k, p_done: v }, v ? "Al carrito" : "Pendiente");
 };
-const url = new URL(location.href),
-  invite = url.searchParams.get("k");
-if (url.searchParams.has("k")) {
-  url.searchParams.delete("k");
-  history.replaceState(null, "", url);
-}
-
+// Never use a URL or the old local password as a session.
+ls.del("je-code");
+ls.del("je-cache");
+if (location.search)
+  history.replaceState(null, "", location.pathname + location.hash);
 function takeShortcut() {
   const target = location.hash.slice(1);
   if (!Object.hasOwn(tabs, target)) return null;
@@ -803,14 +900,21 @@ window.addEventListener("hashchange", () => {
     schedule();
   }
 });
-const key = invite ?? ls.get("je-code");
-if (key && /^[A-Za-z0-9]{10,64}$/.test(key)) {
-  root.textContent = "Abriendo la cocina…";
-  await connect(key);
-  if (!code) render();
-} else render();
+const token = ls.get(SESSION);
+if (token) {
+  root.textContent = "Comprobando acceso…";
+  await connect(token);
+} else gate();
+window.addEventListener("storage", (e) => {
+  if (e.key === SESSION && code && e.oldValue === code && e.newValue !== code)
+    leave();
+});
+window.addEventListener("pageshow", (e) => {
+  if (e.persisted) location.reload();
+});
 function poll() {
   clearTimeout(pollTimer);
+  if (!code) return;
   pollTimer = setTimeout(
     () => {
       refresh();

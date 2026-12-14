@@ -7,6 +7,11 @@
       content="width=device-width, initial-scale=1, viewport-fit=cover"
     />
     <meta name="referrer" content="no-referrer" />
+    <meta name="robots" content="noindex,nofollow,noarchive" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; base-uri 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-src 'none'; form-action 'none'; connect-src 'self' https://ocncnwxreqllpnozjvwm.supabase.co wss://ocncnwxreqllpnozjvwm.supabase.co"
+    />
     <meta name="theme-color" content="#fffbf5" />
     <link rel="manifest" href="./manifest.webmanifest" />
     <meta name="mobile-web-app-capable" content="yes" />
@@ -21,10 +26,10 @@
     />
     <link rel="icon" href="assets/mara.svg" />
     <title>Judith Eats · Menú de la semana</title>
-    <link rel="stylesheet" href="style.css" />
-    <script type="module" src="app.js"></script>
+    <link rel="stylesheet" href="style.css?v=3" />
+    <script type="module" src="app.js?v=3"></script>
   </head>
-  <body>
+  <body class="locked">
     <header>
       <div class="wrap bar">
         <button class="brand" data-v="home">

@@ -1,7 +1,7 @@
 // Cache public files only. Never persist invitation URLs, RPCs or household data.
 const base = new URL(self.registration.scope);
 const prefix = "judith-eats-" + base.pathname + "-";
-const version = prefix + "v2";
+const version = prefix + "v3";
 const files = [
   "index.html",
   "manifest.webmanifest",
@@ -59,6 +59,7 @@ self.addEventListener("fetch", (event) => {
   const page =
     request.mode === "navigate" && (path === "" || path === "index.html");
   const photo = /^img\/[a-z]+\.jpg$/.test(path);
+  if (url.search === "?v=3") url.search = "";
   if (!page && (url.search || (!urls.has(url.href) && !photo))) return;
   event.respondWith(
     (async () => {
@@ -68,7 +69,7 @@ self.addEventListener("fetch", (event) => {
       if (photo && cached) return cached;
       try {
         const result = await fetch(request);
-        if (result.ok && !result.redirected && !url.search)
+        if (result.ok && !result.redirected && !new URL(request.url).search)
           await cache.put(key, result.clone()).catch(() => {});
         if (result.status >= 500 && cached) return cached;
         return result;

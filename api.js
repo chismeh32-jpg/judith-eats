@@ -19,12 +19,15 @@ export const ls = {
     } catch (e) {}
   },
 };
-export async function rpc(code, fn, args = {}) {
+async function request(fn, body) {
   const r = await fetch(`${SB_URL}/rest/v1/rpc/${fn}`, {
     signal: AbortSignal.timeout(10000),
     method: "POST",
     headers: { apikey: SB_KEY, "Content-Type": "application/json" },
-    body: JSON.stringify({ p_code: code, ...args }),
+    cache: "no-store",
+    redirect: "error",
+    credentials: "omit",
+    body: JSON.stringify(body),
   });
   if (r.status === 401 || r.status === 403) {
     throw new Error("auth");
@@ -36,4 +39,14 @@ export async function rpc(code, fn, args = {}) {
   }
   const t = await r.text();
   return t ? JSON.parse(t) : null;
+}
+
+export function rpc(token, fn, args = {}) {
+  return request(fn, { ...args, p_code: token });
+}
+export async function access(action, credential, args = {}) {
+  const response = await request("je_access", { action, credential, args });
+  if (response?.error) throw new Error(response.error);
+  if (!response) throw new Error("net");
+  return response;
 }
