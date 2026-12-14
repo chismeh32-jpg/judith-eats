@@ -35,6 +35,12 @@ export const recipes = {
     "Cocina las hamburguesas de vacuno hasta alcanzar 71 °C en el centro. Funde el cheddar encima.",
     "Monta el pan con salsa, lechuga, tomate, carne, bacon y cebolla. Cierra y sirve enseguida.",
   ],
+  bigmac: [
+    "Mezcla la mayonesa con un poco de ketchup, mostaza y pepinillo muy picado. Reserva la salsa en frío.",
+    "Lava y trocea la lechuga. Corta el tomate en dados, la cebolla en juliana fina y los pepinillos en rodajas.",
+    "Dora la carne picada con sal y pimienta, desmenuzándola hasta que esté completamente hecha. Funde el cheddar por encima al final.",
+    "Monta el bol: lechuga, tomate, cebolla y pepinillos; encima la carne caliente con el queso. Riega con la salsa y espolvorea sésamo.",
+  ],
   fideos: [
     "Corta la lombarda, la zanahoria y la cebolleta en tiras. Pica el ajo. En otra tabla, corta el pollo.",
     "Prepara los fideos siguiendo las indicaciones del paquete. Escúrrelos.",
