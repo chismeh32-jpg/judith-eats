@@ -308,19 +308,79 @@ export function readPlan(data) {
           ["Comida", "Cena"].includes(p.meal) &&
           Number.isSafeInteger(Number(p.id)),
       )
-      .map((p) => ({ ...p, id: Number(p.id) })),
+      .map(({ note, ...p }) => ({
+        ...p,
+        id: Number(p.id),
+        ...(p.dish === "delivery" && typeof note === "string" && note && note.length <= 30
+          ? { note }
+          : {}),
+      })),
     done: data.done.filter((i) => typeof i === "string"),
   };
+}
+// Cantidad orientativa para 2 personas por plato: [cantidad, unidad].
+// Unidad vacía = de despensa, al gusto.
+export const QTY = {
+  "Aceite de oliva": [0, ""], "Aceite de sésamo": [0, ""], Aceitunas: [50, "g"],
+  Aguacate: [1, "ud"], Ajo: [2, "dientes"], "Alga nori": [4, "hojas"],
+  Arroz: [200, "g"], Atún: [2, "latas"], Bacon: [100, "g"],
+  "Barquitos de tortilla": [8, "ud"], "Brotes de soja": [100, "g"],
+  "Carne de hamburguesa": [2, "ud"], "Carne de kebab": [300, "g"],
+  "Carne de ternera": [250, "g"], "Carne picada": [300, "g"], Cebolla: [1, "ud"],
+  "Cebolla crujiente": [20, "g"], "Cebolla morada": [0.5, "ud"], Cebolleta: [1, "ud"],
+  Champiñones: [150, "g"], "Col lombarda": [150, "g"], Edamame: [100, "g"],
+  "Especias fajitas": [1, "sobre"], Espinacas: [100, "g"], "Fideos Buldak": [2, "paquetes"],
+  "Fideos chinos": [200, "g"], Gochujang: [0, ""], Guacamole: [150, "g"], Huevos: [2, "ud"],
+  Jalapeños: [30, "g"], "Jamón york": [100, "g"], Ketchup: [0, ""], Lechuga: [0.5, "ud"],
+  "Lentejas cocidas": [400, "g"], Macarrones: [200, "g"], Mango: [1, "ud"],
+  "Masa de pizza": [1, "ud"], Mayonesa: [0, ""], Maíz: [1, "lata"], Mostaza: [0, ""],
+  Mozzarella: [125, "g"], Orégano: [0, ""], "Pan de hamburguesa": [2, "ud"],
+  "Pan de pita": [2, "ud"], "Pechuga de pollo": [300, "g"], Pepinillos: [4, "ud"],
+  Pepino: [0.5, "ud"], Pepperoni: [60, "g"], "Pimienta negra": [0, ""],
+  "Pimiento rojo": [1, "ud"], "Pimiento verde": [1, "ud"], Piña: [100, "g"],
+  "Queso cheddar": [4, "lonchas"], "Queso crema": [100, "g"], "Queso de cabra": [80, "g"],
+  "Queso en lonchas": [2, "lonchas"], "Queso parmesano": [50, "g"], "Queso rallado": [50, "g"],
+  Salmón: [250, "g"], "Salsa de ostras": [0, ""], "Salsa de soja": [0, ""],
+  "Salsa de yogur": [0, ""], "Salsa picante": [0, ""], Salsas: [0, ""], Surimi: [100, "g"],
+  Sésamo: [0, ""], Tallarines: [200, "g"], Tomate: [2, "ud"], "Tomate frito": [150, "g"],
+  "Tomate triturado": [400, "g"], "Tortillas de trigo": [6, "ud"], Vinagre: [0, ""],
+  Zanahoria: [1, "ud"],
+};
+const QTY_DISH = {
+  carbonara: { Huevos: [3, "ud"] },
+  gimbap: { Arroz: [250, "g"] },
+  barquitos: { "Carne picada": [250, "g"], Tomate: [1, "ud"] },
+  bigmac: { Tomate: [1, "ud"], "Queso cheddar": [2, "lonchas"] },
+  hamburguesa: { "Queso cheddar": [2, "lonchas"] },
+};
+export const qtyOf = (dishId, name) =>
+  QTY_DISH[dishId]?.[name] || QTY[name] || [0, ""];
+const fmtN = (n) => String(Math.round(n * 10) / 10).replace(".", ",");
+export function amount(sum) {
+  const parts = Object.entries(sum)
+    .filter(([u, n]) => u && n > 0)
+    .map(([u, n]) =>
+      u === "g" && n >= 1000
+        ? fmtN(n / 1000) + " kg"
+        : u === "ud"
+          ? fmtN(n) + (n === 1 ? " ud" : " uds")
+          : fmtN(n) + " " + u,
+    );
+  return parts.join(" + ") || "al gusto";
 }
 export function ingredients(plan) {
   const m = {};
   plan.forEach((p) => {
     const d = orderDish(p.dish);
     (d?.ing || []).forEach((i) => {
-      (m[i] = m[i] || { c: 0, f: new Set() }).c++;
-      m[i].f.add(d.n);
+      const o = (m[i] = m[i] || { c: 0, f: new Set(), sum: {} });
+      o.c++;
+      o.f.add(d.n);
+      const [n, u] = qtyOf(d.id, i);
+      o.sum[u] = (o.sum[u] || 0) + n;
     });
   });
+  for (const o of Object.values(m)) o.q = amount(o.sum);
   return Object.entries(m).sort((a, b) => a[0].localeCompare(b[0], "es"));
 }
 
@@ -398,4 +458,10 @@ export function orderDish(key) {
 export function orderName(key) {
   const d = orderDish(key);
   return d.note ? d.n + " (" + d.note + ")" : d.n;
+}
+
+// Nombre visible de un pedido del menú (con la nota de «pedir fuera»).
+export function rowName(p) {
+  if (p.dish === "delivery" && p.note) return "Pedimos " + p.note;
+  return orderDish(p.dish) ? orderName(p.dish) : p.dish;
 }

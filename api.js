@@ -50,3 +50,18 @@ export async function access(action, credential, args = {}) {
   if (!response) throw new Error("net");
   return response;
 }
+
+export async function notify(token, action, extra = {}) {
+  const r = await fetch(`${SB_URL}/functions/v1/je-notify`, {
+    signal: AbortSignal.timeout(10000),
+    method: "POST",
+    headers: { apikey: SB_KEY, "Content-Type": "application/json" },
+    cache: "no-store",
+    redirect: "error",
+    credentials: "omit",
+    body: JSON.stringify({ token, action, ...extra }),
+  });
+  if (r.status === 401) throw new Error("auth");
+  if (!r.ok) throw new Error("net");
+  return r.json();
+}

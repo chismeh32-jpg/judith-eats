@@ -18,7 +18,7 @@ test("la lista agrupa ingredientes y excluye pedidos a domicilio", () => {
   const plan = ["pizza", "delivery", "pizza"].map((dish) => ({ dish }));
   const shopping = new Map(ingredients(plan));
   assert.equal(shopping.size, DISH.pizza.ing.length);
-  assert.deepEqual(shopping.get("Mozzarella"), { c: 2, f: new Set(["Pizza"]) });
+  assert.deepEqual(shopping.get("Mozzarella"), { c: 2, f: new Set(["Pizza"]), sum: { g: 250 }, q: "250 g" });
 });
 test("descarta filas inválidas y rechaza respuestas incompletas", () => {
   const row = { dish: "pizza", day: "Lunes", meal: "Cena", id: 10 };
@@ -107,4 +107,25 @@ test("hamburguesa sin cebolla con huevo", () => {
   const steps = stepsFor(orderDish(key)).join(" ");
   assert.match(steps, /huevo/i);
   assert.doesNotMatch(steps, /cebolla/i);
+});
+
+test("compra en gramos suma por unidad", async () => {
+  const { ingredients, QTY, DISH, extras } = await import("./menu.mjs");
+  for (const d of Object.values(DISH))
+    for (const i of [...d.ing, ...(extras[d.id] || [])]) assert.ok(QTY[i], i);
+  const L = Object.fromEntries(
+    ingredients([
+      { dish: "bolonesa" },
+      { dish: "barquitos" },
+      { dish: "carbonara" },
+      { dish: "bibimbap" },
+    ]),
+  );
+  assert.equal(L["Carne picada"].q, "550 g");
+  assert.equal(L.Huevos.q, "5 uds");
+  assert.equal(L["Aceite de sésamo"].q, "al gusto");
+  assert.equal(
+    Object.fromEntries(ingredients([{ dish: "lentejas" }, { dish: "lentejas" }, { dish: "lentejas" }]))["Lentejas cocidas"].q,
+    "1,2 kg",
+  );
 });

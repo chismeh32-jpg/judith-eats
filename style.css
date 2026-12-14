@@ -151,6 +151,7 @@ nav button,
 }
 [aria-current],
 #random,
+#wheel,
 .today {
   background: var(--soft);
   color: #bf3507;
@@ -274,7 +275,8 @@ h1 {
 h2 {
   font-size: 36px;
 }
-#random {
+#random,
+#wheel {
   font-size: 15px;
 }
 #random:hover {
@@ -1248,3 +1250,32 @@ body.locked {
 .sessions {
   margin-top: 20px;
 }
+
+/* Ruleta, historial y avisos */
+.hbtns { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.roulette { text-align: center; }
+.wheelwrap { position: relative; width: min(300px, 78vw); margin: 18px auto 14px; }
+.wheelwrap svg { width: 100%; height: auto; aspect-ratio: 1; display: block; stroke: none; filter: drop-shadow(0 8px 18px #0002); }
+.wheelwrap text { fill: #fff; font: 800 11px "DM Sans", system-ui, sans-serif; }
+.wheelwrap .hub { fill: var(--paper); stroke: var(--ink); stroke-width: 3; }
+.pointer { position: absolute; left: 50%; top: -6px; translate: -50% 0; z-index: 1; width: 0; height: 0;
+  border: 14px solid transparent; border-top: 24px solid var(--ink); }
+#wresult:not(:empty) { margin-top: 16px; padding: 16px; border-radius: 20px; background: var(--soft); }
+#wresult h3 { font-size: 26px; margin: 0 0 10px; }
+.roulette details { margin-top: 18px; text-align: left; }
+.roulette summary { cursor: pointer; font-weight: 700; min-height: 44px; display: flex; align-items: center; }
+.wlist { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.wchip { display: inline-flex; align-items: center; gap: 4px; padding: 4px 4px 4px 12px; border: 1px solid var(--line);
+  border-radius: 999px; background: var(--paper); font-weight: 600; }
+.wchip button { width: 32px; height: 32px; min-height: 0; padding: 0; border-radius: 50%; }
+#wadd { display: flex; gap: 8px; }
+#wadd input { flex: 1; min-height: 46px; font-size: 16px; border: 1px solid var(--line); border-radius: 14px; padding: 0 12px; }
+.bars { display: grid; gap: 8px; margin: 10px 0 22px; }
+.bar { display: grid; grid-template-columns: minmax(0, 9em) 1fr auto; gap: 10px; align-items: center; }
+.bar span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.bar i { display: block; height: 12px; border-radius: 6px; background: var(--red); min-width: 6px; }
+.hist { list-style: none; padding: 0; margin: 8px 0; }
+.hist li { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.hist li div { flex: 1; display: grid; }
+.hist small { color: var(--muted); }
+#pushInfo { color: var(--muted); font-size: 15px; }

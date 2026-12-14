@@ -12,8 +12,9 @@ import {
   orderName,
   extras,
   variant,
+  rowName,
 } from "./menu.mjs?v=3";
-import { access, rpc, ls } from "./api.js?v=3";
+import { access, rpc, ls, notify } from "./api.js?v=3";
 const $ = (s) => document.querySelector(s);
 const esc = (s) =>
   String(s).replace(
@@ -128,14 +129,14 @@ function home() {
  <div class="intro"><h1>¿Qué te apetece<br> hoy, <em>Judith?</em></h1>
  <p>Tú eliges, él cocina y Mara supervisa.</p>
  <label class="search">${icon("search")}<input type="search" aria-label="Buscar platos, restaurantes o ingredientes" placeholder="Busca platos o ingredientes…" id="q" value="${esc(q)}"></label></div></section>
- ${slot ? `<button class="today" data-v="week">${icon("arrow-left")} Eligiendo para el ${slot.day.toLowerCase()} · ${slot.meal}</button>` : today.length ? `<button class="today" data-v="week">Hoy toca ${today.map((p) => esc(orderName(p.dish))).join(" + ")} ${icon("arrow-right")}</button>` : ""}
+ ${slot ? `<button class="today" data-v="week">${icon("arrow-left")} Eligiendo para el ${slot.day.toLowerCase()} · ${slot.meal}</button>` : today.length ? `<button class="today" data-v="week">Hoy toca ${today.map((p) => esc(rowName(p))).join(" + ")} ${icon("arrow-right")}</button>` : ""}
  <div class="chips"><button data-filter="" aria-pressed="${!cur}">${icon("grid-2x2")}Todos</button>${R.map((r, i) => `<button data-filter="${r.id}" aria-pressed="${cur === r.id}"><span>${emoji[i]}</span>${i === 6 ? "A domicilio" : r.t}</button>`).join("")}</div>
  <section id="results">${results()}</section>`;
 }
 function results() {
   const r = R.find((r) => r.id === cur),
     list = search(q, cur);
-  return `<div class="heading"><h2>${q.trim() ? "Resultados" : r ? esc(r.n) : "Restaurantes"}</h2>${list.length ? `<button id="random">${icon("dices")}Sorpréndeme</button>` : ""}</div>
+  return `<div class="heading"><h2>${q.trim() ? "Resultados" : r ? esc(r.n) : "Restaurantes"}</h2><span class="hbtns"><button id="wheel">${icon("dices")}Ruleta</button>${list.length ? `<button id="random">${icon("dices")}Sorpréndeme</button>` : ""}</span></div>
  ${r || q.trim() ? (list.length ? `<div class="grid">${list.map((d) => `<button class="card" data-d="${d.id}"><div class="cover">${pic(d.id)}<span class="pill">${esc(d.r.n)}</span></div><div class="b"><h3>${esc(d.n)}${icon("plus")}</h3>${esc(d.ds)}</div></button>`).join("")}</div>` : '<div class="empty">Ni Mara lo encuentra. Prueba con otro ingrediente.<button class="pri" data-filter="">Ver todos</button></div>') : restaurants(R)}`;
 }
 function restaurants(list) {
@@ -159,20 +160,20 @@ function vWeek() {
       ]
         .map((m) => {
           const L = S.plan.filter((p) => p.day === dy && p.meal === m);
-          return `<div class="slot"><div class="lbl">${m}</div>${L.length ? `<div style="flex:1;display:grid;gap:6px">${L.map((p) => `<div class="item"><div class="th" style="background:${orderDish(p.dish).r.c}">${pic(orderDish(p.dish).id)}</div><span>${esc(orderDish(p.dish).n)}${note(orderDish(p.dish))}</span><button class="x" aria-label="Quitar" data-rm="${Number(p.id)}">×</button></div>`).join("")}</div>` : `<button class="add" data-slot="${dy}" data-meal="${m}">+ Elegir plato</button>`}</div>`;
+          return `<div class="slot"><div class="lbl">${m}</div>${L.length ? `<div style="flex:1;display:grid;gap:6px">${L.map((p) => `<div class="item"><div class="th" style="background:${orderDish(p.dish).r.c}">${pic(orderDish(p.dish).id)}</div><span>${esc(p.note ? rowName(p) : orderDish(p.dish).n)}${note(orderDish(p.dish))}</span><button class="x" aria-label="Quitar" data-rm="${Number(p.id)}">×</button></div>`).join("")}</div>` : `<button class="add" data-slot="${dy}" data-meal="${m}">+ Elegir plato</button>`}</div>`;
         })
         .join("")}</div>`,
   ).join("")}</div>
- <div class="row"><a class="pri"  target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(text())}">Enviar por WhatsApp</a><button class="ghost" id="copy">Copiar</button><button class="ghost" id="clr">Vaciar semana</button></div></div>`;
+ <div class="row"><a class="pri"  target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(text())}">Enviar por WhatsApp</a><button class="ghost" id="copy">Copiar</button><button class="ghost" id="history">${icon("clock")}Historial</button><button class="ghost" id="clr">Vaciar semana</button></div></div>`;
 }
 function vShop() {
   const L = shop(),
     done = new Set(S.done),
     k = L.filter(([i]) => done.has(i)).length;
-  return `<div><h2 class="sec" >La Coco-ina de Mara</h2><p >Lista de la compra de la semana · ${k}/${L.length} en el carrito</p>
+  return `<div><h2 class="sec" >La Coco-ina de Mara</h2><p >Cantidades para 2 personas por plato · ${k}/${L.length} en el carrito</p>
  ${
    L.length
-     ? `<div class="shopbox"><div class="prog"><i style="width:${L.length ? (k / L.length) * 100 : 0}%"></i></div><ul class="shop">${L.map(([i, o]) => `<li><label><input type="checkbox" data-k="${esc(i)}" ${done.has(i) ? "checked" : ""}><span>${esc(i)}<span class="for">${esc([...o.f].join(", "))}</span></span><span class="q">${o.c > 1 ? "×" + o.c : ""}</span></label></li>`).join("")}</ul></div>
+     ? `<div class="shopbox"><div class="prog"><i style="width:${L.length ? (k / L.length) * 100 : 0}%"></i></div><ul class="shop">${L.map(([i, o]) => `<li><label><input type="checkbox" data-k="${esc(i)}" ${done.has(i) ? "checked" : ""}><span>${esc(i)}<span class="for">${esc([...o.f].join(", "))}</span></span><span class="q">${esc(o.q)}</span></label></li>`).join("")}</ul></div>
  <div class="row"><a class="pri"  target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(text())}">Enviar por WhatsApp</a><button class="ghost" id="copy">Copiar</button></div>`
      : `<div class="empty"><b>Nevera tranquila</b>Cuando Judith elija platos, aquí saldrán los ingredientes.</div>`
  }</div>`;
@@ -182,12 +183,12 @@ function text() {
   DAYS.forEach((dy) =>
     S.plan
       .filter((p) => p.day === dy)
-      .forEach((p) => (t += `• ${dy} (${p.meal}): ${orderName(p.dish)}\n`)),
+      .forEach((p) => (t += `• ${dy} (${p.meal}): ${rowName(p)}\n`)),
   );
   const L = shop();
   if (L.length) {
     t += "\n*Lista de la compra*\n";
-    L.forEach(([i, o]) => (t += `- ${i}${o.c > 1 ? " ×" + o.c : ""}\n`));
+    L.forEach(([i, o]) => (t += `- ${i}: ${o.q}\n`));
   }
   return t;
 }
@@ -404,7 +405,9 @@ function account() {
  ${installButton()}</section>
  <section class="preferences"><h3>Acceso y seguridad</h3>
  <button class="full ghost" id="devices">Dispositivos conectados</button>
- <button class="full ghost" id="rotate">Cambiar mi código</button></section></div>`);
+ <button class="full ghost" id="rotate">Cambiar mi código</button></section>
+ <section class="preferences"><h3>Avisos en este móvil</h3><p id="pushInfo">Te llega un aviso cuando el otro pide algo, aunque tengas el móvil bloqueado.</p><button class="full ghost" id="push" disabled>Comprobando…</button></section></div>`);
+  pushStatus();
   $("#start").onchange = (e) => ls.set("je-start", e.target.value);
   if ($("#install"))
     $("#install").onclick = () => {
@@ -595,9 +598,9 @@ function kitchen() {
      return `<section class="course"><h2>${meal} ${day === today ? "de hoy" : "del " + day.toLowerCase()}</h2>
  ${
    list
-     .map(({ dish, id }) => {
+     .map(({ dish, id, note: n }) => {
        const d = orderDish(dish);
-       return `<article class="ticket">${pic(d.id)}<div><h3>${esc(d.n)}</h3>${note(d)}<p>${esc(d.ing.join(" · ") || d.ds)}</p>
+       return `<article class="ticket">${pic(d.id)}<div><h3>${esc(n ? rowName({ dish, note: n }) : d.n)}</h3>${note(d)}<p>${esc(d.ing.join(" · ") || d.ds)}</p>
  ${recipes[d.id] ? `<button class="pri" data-cook="${id}">${cooking?.id === id ? "Continuar" : "Cocinar paso a paso"} ${icon("arrow-right")}</button>` : ""}</div></article>`;
      })
      .join("") || '<p class="vacant">Aún no hay pedidos.</p>'
@@ -650,7 +653,7 @@ async function refresh() {
         say(
           added.length
             ? added
-                .map((p) => `${p.day} · ${p.meal}: ${orderName(p.dish)}`)
+                .map((p) => `${p.day} · ${p.meal}: ${rowName(p)}`)
                 .join(" / ")
             : "Pedido retirado del menú",
         );
@@ -685,7 +688,7 @@ async function refresh() {
   }
 }
 function unconfirmed(args) {
-  const summary = `${args.p_day} · ${args.p_meal} — ${orderName(args.p_dish)}`;
+  const summary = `${args.p_day} · ${args.p_meal} — ${rowName({ dish: args.p_dish, note: args.p_note })}`;
   modal(`<div class="pad"><h2 id="title">Pedido sin confirmar</h2>
  <p>Comprueba Mi semana antes de volver a pedir. También puedes compartir tu elección directamente.</p>
  <p class="changes">${esc(summary)}</p>
@@ -731,6 +734,7 @@ async function save(fn, args, message = "Guardado") {
         unconfirmed(args);
         return;
       }
+      if (fn === "je_add") announce(activeToken, args);
     }
     if (fn === "je_add" && slot) go("week");
     say(message);
@@ -753,8 +757,204 @@ async function save(fn, args, message = "Guardado") {
     if (pending && code) schedule();
   }
 }
+
+// ---- Avisos push ----
+function announce(token, args) {
+  const who = me || "Alguien",
+    when = `el ${args.p_day.toLowerCase()} (${args.p_meal.toLowerCase()})`;
+  const text =
+    args.p_dish === "delivery"
+      ? args.p_note
+        ? `${who} quiere pedir ${args.p_note} ${when}`
+        : `${who} quiere pedir fuera ${when}`
+      : `${who} ha pedido ${orderName(args.p_dish)} para ${when}`;
+  notify(token, "notify", { text }).catch(() => {});
+}
+const pushReady = () =>
+  "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+async function pushStatus() {
+  const b = $("#push"),
+    info = $("#pushInfo");
+  if (!b) return;
+  if (!pushReady()) {
+    b.remove();
+    info.textContent = /iPhone|iPad/.test(navigator.userAgent)
+      ? "En iPhone, primero añade JudEat a la pantalla de inicio y ábrela desde ese icono. Luego activa los avisos aquí."
+      : "Este navegador no admite avisos.";
+    return;
+  }
+  try {
+    const sub = await (await swReady()).pushManager.getSubscription();
+    const on = !!sub && (await rpc(code, "je_push", { p_action: "status" }))?.on;
+    if (!$("#push")) return;
+    b.dataset.on = on ? "1" : "";
+    b.textContent = on ? "Desactivar avisos" : "Activar avisos";
+    b.disabled = false;
+  } catch {
+    if ($("#push")) b.textContent = "No disponible ahora";
+  }
+  b.onclick = pushToggle;
+}
+const swReady = () =>
+  Promise.race([navigator.serviceWorker.ready, new Promise((_, no) => setTimeout(() => no(new Error("net")), 5000))]);
+const keyBytes = (k) =>
+  Uint8Array.from(atob(k.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+async function pushToggle() {
+  const b = $("#push");
+  b.disabled = true;
+  try {
+    const reg = await swReady();
+    let sub = await reg.pushManager.getSubscription();
+    if (b.dataset.on) {
+      if (sub) {
+        await rpc(code, "je_push", { p_action: "unsubscribe", p_sub: sub.toJSON() });
+        await sub.unsubscribe();
+      }
+      say("Avisos desactivados");
+    } else {
+      if ((await Notification.requestPermission()) !== "granted") {
+        say("Sin permiso para avisos. Actívalo en los ajustes del móvil.");
+        return;
+      }
+      const { key } = await notify(code, "key");
+      if (!/^[A-Za-z0-9_-]{80,90}$/.test(key)) throw new Error("net");
+      sub ||= await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: keyBytes(key),
+      });
+      await rpc(code, "je_push", { p_action: "subscribe", p_sub: sub.toJSON() });
+      say("¡Avisos activados! Mara te avisará 🐾");
+    }
+  } catch (e) {
+    say(e.message === "auth" ? problem(e) : "No se pudieron cambiar los avisos");
+  } finally {
+    pushStatus();
+  }
+}
+
+// ---- Ruleta de Coco Express ----
+const WHEEL_COLORS = ["#e8543a", "#f2a33a", "#3a9d6b", "#c0392b", "#8e44ad", "#2e86c1", "#d35400", "#16a085"];
+async function wheel() {
+  modal(`<div class="pad roulette"><h2 id="title">¿Qué pedimos?</h2><p>Gira la ruleta de Coco Express. Podéis editar las opciones.</p><div id="wbox"><p>Cargando…</p></div></div>`);
+  let items = [],
+    angle = 0,
+    spinning = false,
+    pick = { day: todayName(), meal: new Date().getHours() < 17 ? "Comida" : "Cena" };
+  const token = code;
+  async function call(args) {
+    try {
+      const r = await rpc(token, "je_wheel", args);
+      if (Array.isArray(r))
+        items = r.filter((x) => x && typeof x.label === "string" && Number.isSafeInteger(Number(x.id)));
+      draw();
+    } catch (e) {
+      if (e.message === "auth") return leave(problem(e));
+      if ($("#wbox")) $("#wbox").innerHTML = `<p class="notice">${esc(problem(e))}</p>`;
+    }
+  }
+  function svg() {
+    const n = items.length,
+      seg = 360 / n,
+      pt = (a, r) => [r * Math.sin((a * Math.PI) / 180), -r * Math.cos((a * Math.PI) / 180)].map((v) => v.toFixed(2)).join(",");
+    return `<svg viewBox="-110 -110 220 220" id="wsvg" style="transform:rotate(${angle}deg)">${items
+      .map((it, i) => {
+        const a0 = i * seg,
+          a1 = a0 + seg,
+          mid = a0 + seg / 2;
+        const path = n === 1 ? `<circle r="100" fill="${WHEEL_COLORS[0]}"/>` : `<path d="M0,0 L${pt(a0, 100)} A100,100 0 ${seg > 180 ? 1 : 0},1 ${pt(a1, 100)} Z" fill="${WHEEL_COLORS[i % WHEEL_COLORS.length]}"/>`;
+        return `${path}<text transform="rotate(${mid}) translate(0,-62) rotate(${mid > 90 && mid < 270 ? 180 : 0})" text-anchor="middle" dominant-baseline="middle">${esc(it.label.slice(0, 12))}</text>`;
+      })
+      .join("")}<circle r="16" class="hub"/></svg>`;
+  }
+  function draw() {
+    const box = $("#wbox");
+    if (!box) return;
+    box.innerHTML = `${items.length ? `<div class="wheelwrap"><div class="pointer"></div>${svg()}</div>
+ <button class="pri full" id="spin">${icon("dices")}¡Girar!</button>` : "<p>Añade alguna opción para girar.</p>"}
+ <div id="wresult" role="status"></div>
+ <details><summary>Editar opciones (${items.length})</summary>
+ <div class="wlist">${items.map((it) => `<span class="wchip">${esc(it.label)}<button aria-label="Quitar ${esc(it.label)}" data-wrm="${Number(it.id)}">×</button></span>`).join("")}</div>
+ <form id="wadd"><input id="wlabel" maxlength="30" placeholder="Sushi, ramen, hindú…" aria-label="Nueva opción" autocomplete="off"><button class="ghost">Añadir</button></form></details>`;
+    if ($("#spin")) $("#spin").onclick = spin;
+    $("#wadd").onsubmit = (e) => {
+      e.preventDefault();
+      const v = $("#wlabel").value.trim().replace(/[<>]/g, "");
+      if (v) call({ p_action: "add", p_label: v });
+    };
+    for (const x of box.querySelectorAll("[data-wrm]"))
+      x.onclick = () => call({ p_action: "remove", p_id: Number(x.dataset.wrm) });
+  }
+  function spin() {
+    if (spinning || !items.length) return;
+    spinning = true;
+    $("#spin").disabled = true;
+    const i = crypto.getRandomValues(new Uint32Array(1))[0] % items.length,
+      seg = 360 / items.length,
+      jitter = (Math.random() - 0.5) * seg * 0.6;
+    angle += 360 * 5 + (360 - ((angle % 360) + (i + 0.5) * seg + jitter) % 360);
+    const w = $("#wsvg"),
+      reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    w.style.transition = reduce ? "none" : "transform 4s cubic-bezier(.17,.67,.2,1)";
+    w.style.transform = `rotate(${angle}deg)`;
+    setTimeout(() => result(items[i]), reduce ? 50 : 4100);
+  }
+  function result(it) {
+    spinning = false;
+    if (!$("#wresult")) return;
+    if ($("#spin")) $("#spin").disabled = false;
+    const seg = () => `<div class="seg">${DAYS.map((x) => `<button type="button" data-day="${x}" aria-pressed="${x === pick.day}">${x.slice(0, 2)}</button>`).join("")}</div>
+ <div class="seg"><button type="button" data-meal="Comida" aria-pressed="${pick.meal === "Comida"}">Comida</button><button type="button" data-meal="Cena" aria-pressed="${pick.meal === "Cena"}">Cena</button></div>`;
+    const paint = () => {
+      $("#wresult").innerHTML = `<h3>¡Toca ${esc(it.label)}!</h3>${seg()}<button class="pri full" id="wsave">Apuntar para el ${pick.day.toLowerCase()} · ${pick.meal}</button>`;
+      for (const b of $("#wresult").querySelectorAll(".seg button"))
+        b.onclick = () => {
+          Object.assign(pick, b.dataset);
+          paint();
+        };
+      $("#wsave").onclick = () => {
+        dlg.close();
+        save("je_add", { p_day: pick.day, p_meal: pick.meal, p_dish: "delivery", p_note: it.label }, `¡${it.label} apuntado!`);
+      };
+    };
+    paint();
+  }
+  call({ p_action: "list" });
+}
+
+// ---- Historial ----
+async function history() {
+  modal(`<div class="pad"><h2 id="title">Historial</h2><div id="hbox"><p>Cargando…</p></div></div>`);
+  const token = code;
+  try {
+    const h = await rpc(token, "je_history");
+    const box = $("#hbox");
+    if (!box || token !== code) return;
+    const name = (r) => (r.dish === "delivery" && r.note ? "Pedimos " + r.note : orderDish(r.dish)?.n || "Plato");
+    const top = Array.isArray(h?.top) ? h.top : [],
+      recent = Array.isArray(h?.recent) ? h.recent : [];
+    const max = Math.max(1, ...top.map((t) => Number(t.n) || 0));
+    const date = (v) => new Date(v).toLocaleDateString("es-ES", { day: "numeric", month: "short" });
+    box.innerHTML = top.length
+      ? `<h3>Lo más pedido</h3><div class="bars">${top
+          .map((t) => `<div class="bar"><span>${esc(name(t))}</span><i style="width:${((Number(t.n) || 0) / max) * 100}%"></i><b>${Number(t.n) || 0}</b></div>`)
+          .join("")}</div>
+ <h3>Últimos pedidos</h3><ul class="hist">${recent
+   .map((r) => {
+     const base = String(r.dish).split("_v1_")[0];
+     return `<li><div><strong>${esc(name(r))}</strong><small>${esc(r.day)} · ${esc(r.meal)}${r.who ? " · " + esc(r.who) : ""} · ${esc(date(r.at))}</small></div>${base !== "delivery" && Object.hasOwn(DISH, base) ? `<button class="ghost" data-again="${base}">Otra vez</button>` : ""}</li>`;
+   })
+   .join("")}</ul>`
+      : "<p>Aún no hay pedidos guardados. Empezarán a aparecer a partir de ahora.</p>";
+    for (const b of box.querySelectorAll("[data-again]"))
+      b.onclick = () => dish(b.dataset.again);
+  } catch (e) {
+    if (e.message === "auth") leave(problem(e));
+    else if ($("#hbox")) $("#hbox").innerHTML = `<p class="notice">${esc(problem(e))}</p>`;
+  }
+}
 document.addEventListener("click", async (e) => {
   const b = e.target.closest("button");
+  if (b && !b.isConnected) return; // botón redibujado por su propio manejador
   if (e.target === dlg || b?.classList.contains("close")) {
     dlg.close();
     return;
@@ -836,6 +1036,8 @@ document.addEventListener("click", async (e) => {
     if (b.classList.contains("card"))
       $(".chips").scrollIntoView({ block: "start" });
   } else if (d) dish(d);
+  else if (b.id === "wheel") wheel();
+  else if (b.id === "history") history();
   else if (b.id === "random") {
     const list = search(q, cur);
     dish(list[Math.floor(Math.random() * list.length)].id);

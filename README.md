@@ -30,6 +30,15 @@ Los códigos nunca se guardan en el repositorio: solo su hash SHA-256 en `judith
 
 La validación al abrir la app requiere conexión. Los favoritos siguen siendo locales. La caché incluye archivos públicos, sin respuestas de Supabase. GitHub Pages y el repositorio son públicos. No guardes fotos privadas, secretos ni datos del menú compartido en esos archivos.
 
+## Ruleta, historial, avisos y compra en gramos
+
+- **Ruleta** (Explorar → Ruleta): opciones de Coco Express compartidas entre los dos móviles (máx. 30). Gira, elige día y comida y se apunta como «Pedimos …».
+- **Historial** (Mi semana → Historial): lo más pedido y los últimos 30 pedidos, con quién los pidió. Se guarda un año. Vaciar la semana no lo borra.
+- **Avisos** (Mi casa → Avisos en este móvil): cuando uno pide, al otro le llega una notificación. En iPhone hay que abrir JudEat desde el icono de la pantalla de inicio (iOS 16.4+). La función `supabase/functions/je-notify` envía los avisos; sus claves VAPID se generan dentro de Supabase la primera vez y se guardan en Vault (`supabase/vapid.sql`), nunca en el repo.
+- **Compra en gramos**: cantidades orientativas para 2 personas por plato (`QTY` en `menu.mjs`), sumadas por unidad. Lo de despensa sale como «al gusto».
+
+Migraciones: `supabase/extras.sql` y `supabase/vapid.sql`.
+
 ## Desarrollo
 
 Ejecuta `python3 -m http.server 3000` desde la raíz y abre http://localhost:3000. No hace falta compilar. Ejecuta `node --test menu.test.mjs` para probar el catálogo, búsquedas, compra y validación.
