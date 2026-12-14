@@ -4,13 +4,13 @@ Dos móviles, una cena. Web estática para GitHub Pages con un catálogo de rest
 
 ## Guardar la app con el icono de Mara
 
-En **Mi casa** puedes elegir la pantalla que se abrirá en este dispositivo y pulsar **Añadir a pantalla de inicio**. En iPhone, usa Compartir en Safari y elige Añadir a pantalla de inicio. En Android usa Instalar aplicación en Chrome. Si ya tenías un acceso antiguo, añade el nuevo y comprueba el icono antes de quitar el anterior. Guarda el código de casa por si el dispositivo te lo vuelve a pedir.
+En **Mi casa** puedes elegir la pantalla que se abrirá en este dispositivo y pulsar **Añadir a pantalla de inicio**. En iPhone, usa Compartir en Safari y elige Añadir a pantalla de inicio. En Android usa Instalar aplicación en Chrome. Si ya tenías un acceso antiguo, añade el nuevo y comprueba el icono antes de quitar el anterior. Guarda tu código personal por si el dispositivo te lo vuelve a pedir.
 
 La instalación requiere HTTPS o localhost. El manifiesto usa rutas relativas para funcionar en GitHub Pages. En sistemas compatibles, mantén pulsado el icono para abrir Cocina, Mi semana o Compra. El enlace de inicio nunca incluye el código de casa.
 
 ## Para pedir y cocinar
 
-1. Introducid el mismo código de casa en ambos dispositivos. Si es vuestro móvil personal, marcad la casilla de confianza y ponedle un nombre para reconocerlo después. Los antiguos enlaces con código ya no sirven para entrar.
+1. Cada uno entra con su código personal y deja marcada «Recordar este dispositivo». Ponedle un nombre al móvil para reconocerlo después.
 2. En **Explorar**, elegid un plato, el día y **Cena**. En el otro móvil abrid **Cocina** para ver la cena de hoy y los ingredientes. El resto de los días se ve en **Mi semana**.
 3. Activad el sonido si queréis oír nuevos pedidos o cancelaciones. Dejad la app visible y la pantalla encendida. Al volver a la app se consulta la semana. No se envían notificaciones push al móvil bloqueado.
 4. En **Cocina**, selecciona un día y pulsa **Cocinar paso a paso**. Puedes consultar los ingredientes y avanzar o retroceder sin salir de la vista. Los pasos son orientativos. Terminar una receta solo cierra la guía. Si el navegador lo permite, **Mantener pantalla encendida** evita el bloqueo automático mientras estás en Cocina.
@@ -18,11 +18,15 @@ La instalación requiere HTTPS o localhost. El manifiesto usa rutas relativas pa
 
 ## Privacidad y acceso
 
-En **Mi casa → Dispositivos conectados** puedes revocar otra sesión. En **Cambiar código de casa** la app genera un nuevo código aleatorio de 32 caracteres. Guárdalo antes de confirmar. Esa acción desconecta los demás dispositivos. Si se pierde un teléfono y podría tener el código guardado, cambia el código.
+Cada persona tiene su **código personal** (Judith y yo). Los dos ven el mismo menú. Los códigos no caducan y no distinguen mayúsculas. El antiguo código de casa ya no sirve.
 
-La sesión temporal se conserva en memoria hasta recargar o cerrar la página y caduca en el servidor a las 12 horas. Al confiar en el dispositivo se guarda una credencial revocable en el navegador durante un máximo de 90 días. Cerrar sesión elimina la credencial local e intenta revocarla en el servidor. Cinco fallos de verificación en una ventana de 15 minutos bloquean nuevas verificaciones hasta el final de esa ventana. Las sesiones vigentes siguen funcionando.
+Al entrar, «Recordar este dispositivo» viene marcado: el móvil guarda una sesión revocable sin caducidad. Sin marcarlo, la sesión dura 12 horas. Cerrar sesión elimina la credencial local e intenta revocarla en el servidor.
 
-La validación al abrir la app requiere conexión. El modo local anterior está desactivado. Los favoritos siguen siendo locales. La caché incluye archivos públicos, sin respuestas de Supabase. GitHub Pages y el repositorio son públicos. No guardes fotos privadas, secretos ni datos del menú compartido en esos archivos.
+En **Mi casa → Dispositivos conectados** se ven las sesiones de los dos y se puede revocar cualquiera, confirmando con tu propio código. **Cambiar mi código** genera un código aleatorio de 32 caracteres solo para ti y cierra solo tus otras sesiones. Si se pierde un teléfono, su dueño cambia su código. Cinco fallos de verificación en 15 minutos bloquean nuevas verificaciones hasta el final de esa ventana. Las sesiones vigentes siguen funcionando.
+
+Los códigos nunca se guardan en el repositorio: solo su hash SHA-256 en `judith.members`. Migración: `supabase/personal.sql`.
+
+La validación al abrir la app requiere conexión. Los favoritos siguen siendo locales. La caché incluye archivos públicos, sin respuestas de Supabase. GitHub Pages y el repositorio son públicos. No guardes fotos privadas, secretos ni datos del menú compartido en esos archivos.
 
 ## Desarrollo
 

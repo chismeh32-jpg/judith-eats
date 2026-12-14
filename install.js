@@ -34,5 +34,5 @@ export async function install(modal) {
   modal(`<div class="pad install"><img src="assets/mara-180.png" alt="Mara"><h2 id="title">Judith Eats</h2>
  <p><b>iPhone o iPad</b><br>Abre esta página en Safari. Pulsa Compartir, elige «Añadir a pantalla de inicio» y confirma con «Añadir».</p>
  <p><b>Android</b><br>Abre el menú ⋮ de Chrome y pulsa «Añadir a pantalla de inicio» o «Instalar aplicación».</p>
- <p>Si ya tenías el acceso antiguo, añade el nuevo antes de quitar el anterior. Puede que la app te pida el código de casa otra vez.</p></div>`);
+ <p>Si ya tenías el acceso antiguo, añade el nuevo antes de quitar el anterior. Puede que la app te pida tu código personal otra vez.</p></div>`);
 }

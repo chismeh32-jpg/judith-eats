@@ -48,6 +48,7 @@ const empty = () => ({ plan: [], done: [] });
 let pollTimer;
 let S = empty(),
   code = null,
+  me = "",
   busy = false,
   offline = false;
 let view = "home",
@@ -293,7 +294,7 @@ function problem(e) {
   return (
     {
       auth: "Código incorrecto o sesión caducada.",
-      confirm: "Revisa el código actual.",
+      confirm: "Revisa tu código actual (el tuyo, no el de la otra persona).",
       limited: "Demasiados intentos. Espera 15 minutos para volver a entrar.",
     }[e.message] ||
     "No se pudo conectar. Comprueba tu conexión e inténtalo de nuevo."
@@ -303,9 +304,9 @@ function gate(message = "") {
   document.body.classList.add("locked");
   root.innerHTML = `<section class="gate"><img src="assets/mara-180.png" alt="Mara">
  <h1>Judith <em>Eats</em></h1><p>El menú de casa, solo para vosotros.</p>
- <form><label>Código de casa<input type="password" id="secret" autocomplete="current-password" maxlength="64" required minlength="10" autocapitalize="off" spellcheck="false"></label>
- <label class="remember"><input id="remember" type="checkbox">Confiar en este dispositivo durante 90 días</label>
- <label id="nickname" hidden>Nombre del dispositivo<input id="device" maxlength="40" placeholder="Mi móvil" autocomplete="off"></label>
+ <form><label>Tu código personal<input type="password" id="secret" autocomplete="current-password" maxlength="64" required minlength="10" autocapitalize="off" spellcheck="false"></label>
+ <label class="remember"><input id="remember" type="checkbox" checked>Recordar este dispositivo (no caduca)</label>
+ <label id="nickname">Nombre del dispositivo<input id="device" maxlength="40" placeholder="Mi móvil" autocomplete="off"></label>
  <p class="notice" role="alert">${esc(message)}</p>
  <button class="pri full">Entrar en casa ${icon("arrow-right")}</button></form></section>`;
   const form = root.querySelector("form");
@@ -335,6 +336,7 @@ function leave(message = "Sesión cerrada.") {
   audio = null;
   revision++;
   code = null;
+  me = "";
   offline = false;
   busy = false;
   S = empty();
@@ -371,6 +373,7 @@ async function connect(secret, login) {
     if (!/^[a-f0-9]{64}$/.test(token) || !auth.channel) throw new Error("auth");
     const data = readPlan(await rpc(token, "je_get"));
     code = token;
+    me = typeof auth.name === "string" ? auth.name : "";
     S = data;
     if (login?.remember) ls.set(SESSION, token);
     document.body.classList.remove("locked");
@@ -388,7 +391,7 @@ async function connect(secret, login) {
 }
 function account() {
   modal(`<div class="pad"><h2 id="title">Mi casa</h2>
- <p>${offline ? "Sin conexión. Mostrando el último menú recibido." : "Menú compartido con tu casa."}</p>
+ ${me ? `<p>Has entrado como <strong>${esc(me)}</strong>.</p>` : ""}<p>${offline ? "Sin conexión. Mostrando el último menú recibido." : "Menú compartido con tu casa."}</p>
  <div class="actions"><button class="ghost" id="refresh">Actualizar</button><button class="ghost" id="leave">Cerrar sesión</button></div>
  <section class="preferences">
  <label for="start">Al abrir Judith Eats</label>
@@ -401,7 +404,7 @@ function account() {
  ${installButton()}</section>
  <section class="preferences"><h3>Acceso y seguridad</h3>
  <button class="full ghost" id="devices">Dispositivos conectados</button>
- <button class="full ghost" id="rotate">Cambiar código de casa</button></section></div>`);
+ <button class="full ghost" id="rotate">Cambiar mi código</button></section></div>`);
   $("#start").onchange = (e) => ls.set("je-start", e.target.value);
   if ($("#install"))
     $("#install").onclick = () => {
@@ -445,7 +448,7 @@ async function devices() {
         (
           d,
         ) => `<div><strong>${esc(d.label)}${d.current ? " · Este dispositivo" : ""}</strong>
- <small>Entrada del ${fmt(d.issued)}<br>Caduca el ${fmt(d.expires)}</small>
+ <small>Entrada del ${fmt(d.issued)}<br>${d.expires ? `Caduca el ${fmt(d.expires)}` : "No caduca"}</small>
  ${d.current ? "" : '<button class="ghost">Revocar acceso</button>'}</div>`,
       )
       .join("")}</div>`;
@@ -467,9 +470,9 @@ function manage(device) {
         b.toString(16).padStart(2, "0"),
       ).join("");
   modal(`<div class="pad"><h2 id="title">${device ? "Revocar acceso" : "Nuevo código"}</h2>
- <p>${device ? `Se cerrará la sesión de <strong>${esc(device.label)}</strong>. Si alguien conoce el código, cámbialo para impedir que vuelva a entrar.` : "Guarda este código de 32 caracteres en tu gestor de contraseñas y compártelo en privado con Judith. Al confirmar, se cerrarán las demás sesiones."}</p>
+ <p>${device ? `Se cerrará la sesión de <strong>${esc(device.label)}</strong>. Si alguien conoce ese código, que lo cambie su dueño para impedir que vuelva a entrar.` : "Este será tu nuevo código personal. Guárdalo en tu gestor de contraseñas. Al confirmar, se cerrarán tus otras sesiones; las de la otra persona siguen igual."}</p>
  <form id="manage">${device ? "" : `<input readonly aria-label="Nuevo código" value="${replacement}"><label class="remember"><input type="checkbox" required>He guardado el nuevo código</label>`}
- <label>Código de casa actual<input id="confirmSecret" type="password" autocomplete="off" required maxlength="64"></label>
+ <label>Tu código actual<input id="confirmSecret" type="password" autocomplete="off" required maxlength="64"></label>
  <p class="notice" role="alert"></p>
  <button class="pri full">${device ? "Confirmar revocación" : "Activar nuevo código"}</button></form></div>`);
   const form = $("#manage"),
@@ -493,7 +496,7 @@ function manage(device) {
       say(
         device
           ? "Acceso revocado"
-          : "Código cambiado. Las otras sesiones se han cerrado.",
+          : "Código cambiado. Tus otras sesiones se han cerrado.",
       );
     } catch (err) {
       if (code !== token) return;
