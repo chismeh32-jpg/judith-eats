@@ -28,3 +28,26 @@ test("descarta filas inválidas y rechaza respuestas incompletas", () => {
   );
   assert.throws(() => readPlan(null));
 });
+import { recipes } from "./recipes.mjs";
+import { readFileSync } from "node:fs";
+test("cada plato casero incluye una receta", () => {
+  for (const dish of Object.values(DISH)) {
+    if (dish.ing.length) assert.ok(recipes[dish.id]?.length >= 3, dish.n);
+  }
+});
+test("iconos PNG con las dimensiones declaradas y rutas relativas para Pages", () => {
+  const manifest = JSON.parse(
+    readFileSync(new URL("./manifest.webmanifest", import.meta.url)),
+  );
+  assert.equal(manifest.display, "standalone");
+  assert.equal(manifest.start_url, "./");
+  assert.ok(manifest.icons.some((i) => i.purpose === "maskable"));
+  for (const { src, sizes } of [
+    ...manifest.icons,
+    { src: "assets/mara-180.png", sizes: "180x180" },
+  ]) {
+    const png = readFileSync(new URL(src, import.meta.url));
+    assert.equal(png.toString("ascii", 1, 4), "PNG");
+    assert.equal(png.readUInt32BE(16) + "x" + png.readUInt32BE(20), sizes);
+  }
+});

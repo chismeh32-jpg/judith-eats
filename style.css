@@ -764,3 +764,300 @@ form input {
     transition: none !important;
   }
 }
+header {
+  padding-top: env(safe-area-inset-top);
+}
+.preferences {
+  border-top: 1px solid var(--line);
+  margin-top: 22px;
+  padding-top: 20px;
+  display: grid;
+  gap: 12px;
+  font-weight: 700;
+}
+.preferences select {
+  font: inherit;
+  background: var(--bg);
+  color: inherit;
+  border: 1px solid var(--line);
+  padding: 12px;
+  border-radius: 12px;
+}
+#install img,
+.install img {
+  width: 30px;
+  height: 30px;
+  border-radius: 24%;
+}
+.install img {
+  width: 76px;
+  height: 76px;
+  margin: 0 auto 15px;
+}
+.install h2 {
+  text-align: center;
+}
+.chef {
+  margin-top: 24px;
+  padding: 34px 4%;
+  border-radius: 26px;
+  background:
+    linear-gradient(90deg, #ffe4c5 48%, transparent 80%),
+    url(img/italiano.jpg) right 40% / 52% auto no-repeat,
+    #ffe4c5;
+  color: #321b11;
+}
+.chef > div {
+  max-width: 62%;
+}
+.chef h1 {
+  font-size: clamp(36px, 4vw, 60px);
+  margin-top: 12px;
+}
+.chef p {
+  margin: 8px 0 18px;
+  font-size: 17px;
+}
+.actions,
+.days,
+.signal,
+.ticket,
+.track {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.actions {
+  flex-wrap: wrap;
+}
+.actions button {
+  font-size: 14px;
+}
+.chef .ghost {
+  background: white;
+  border-color: white;
+  color: #321b11;
+}
+.chef button[aria-pressed="true"] {
+  background: #321b11;
+  color: white;
+  border-color: #321b11;
+}
+.signal {
+  font-weight: 750;
+  font-size: 14px;
+}
+.signal i {
+  width: 10px;
+  height: 10px;
+  border-radius: 100%;
+  background: #c4510d;
+}
+.signal i.online {
+  background: #157a41;
+  box-shadow: 0 0 0 4px #157a411a;
+}
+.days {
+  margin: 24px 0 30px;
+}
+.days button {
+  flex: 1;
+  flex-direction: column;
+  gap: 3px;
+  padding: 10px 0;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+}
+.days button[aria-pressed="true"] {
+  background: #c4380b;
+  border-color: #c4380b;
+  color: white;
+}
+.meals {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 24px;
+}
+.course h2 {
+  font-size: 30px;
+  margin-bottom: 16px;
+}
+.ticket,
+.guide,
+.vacant {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  overflow: hidden;
+}
+.ticket {
+  gap: 20px;
+  padding: 16px;
+  margin: 10px 0;
+}
+.ticket img {
+  width: 32%;
+  height: auto;
+  aspect-ratio: 1;
+  flex: none;
+  border-radius: 15px;
+}
+.ticket p,
+.vacant,
+details {
+  font-size: 15px;
+  color: var(--muted);
+}
+.ticket p {
+  margin: 8px 0 16px;
+}
+.ticket button {
+  font-size: 14px;
+}
+.vacant {
+  text-align: center;
+  padding: 26px;
+  margin: 0 0 10px;
+}
+.course .add {
+  border: 1px dashed var(--line);
+}
+.guide {
+  margin-top: 22px;
+  display: grid;
+  grid-template-columns: 40% 1fr;
+  scroll-margin: 20px;
+}
+.guidePhoto {
+  position: relative;
+}
+.guidePhoto img {
+  position: absolute;
+  inset: 0;
+}
+.steps {
+  padding: 30px;
+}
+.steps p {
+  font-size: 21px;
+  margin: 8px 0 20px;
+}
+.steps b {
+  color: var(--red);
+}
+summary {
+  cursor: pointer;
+  font-weight: 700;
+  margin: 12px 0 6px;
+}
+.track {
+  gap: 6px;
+  margin: 24px 0 12px;
+}
+.track i {
+  height: 6px;
+  flex: 1;
+  border-radius: 5px;
+  background: var(--line);
+}
+.track .passed {
+  background: var(--red);
+}
+.steps button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+@media (max-width: 900px) {
+  .meals {
+    grid-template-columns: 1fr;
+  }
+  .chef {
+    background-size: auto, cover;
+    background-position:
+      center,
+      center 40%;
+    background-image:
+      linear-gradient(90deg, #ffe4c5 22%, #ffe4c5cc 51%, transparent 88%),
+      url(img/italiano.jpg);
+  }
+  .chef > div {
+    max-width: 70%;
+  }
+}
+@media (max-width: 670px) {
+  .chef {
+    padding: 20px;
+    margin-top: 16px;
+    background-position:
+      center,
+      center,
+      right top;
+    background-repeat: no-repeat;
+    background-image:
+      linear-gradient(0deg, #ffe4c5 49%, transparent 70%),
+      linear-gradient(90deg, #ffe4c5 42%, transparent 72%),
+      url(img/italiano.jpg);
+    background-size:
+      auto,
+      auto,
+      58% auto;
+  }
+  .chef > div {
+    max-width: none;
+  }
+  .chef p {
+    font-size: 14px;
+    max-width: 65%;
+    margin-bottom: 14px;
+  }
+  .signal {
+    font-size: 12px;
+  }
+  .chef .actions {
+    gap: 6px;
+  }
+  .chef button {
+    font-size: 13px;
+    min-height: 40px;
+    padding: 0 11px;
+  }
+  .days {
+    gap: 5px;
+    margin: 16px 0 22px;
+  }
+  .days button {
+    border-radius: 12px;
+    font-size: 14px;
+  }
+  .course h2 {
+    font-size: 24px;
+  }
+  .ticket {
+    gap: 12px;
+    padding: 12px;
+    align-items: flex-start;
+  }
+  .ticket p {
+    font-size: 14px;
+  }
+  .ticket button {
+    padding: 0 10px;
+    font-size: 13px;
+  }
+  .guide {
+    grid-template-columns: 1fr;
+  }
+  .guidePhoto {
+    height: 145px;
+  }
+  .steps {
+    padding: 18px;
+  }
+  .steps p {
+    font-size: 18px;
+  }
+  .steps button {
+    padding: 0 12px;
+  }
+}

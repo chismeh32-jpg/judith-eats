@@ -1,3 +1,5 @@
+import { installButton, install } from "./install.js";
+import { recipes } from "./recipes.mjs";
 import { listen } from "./live.js";
 import { R, DAYS, DISH, search, ingredients, readPlan } from "./menu.mjs";
 import { rpc, ls } from "./api.js";
@@ -17,7 +19,7 @@ const say = (t) => {
   toast.textContent = t;
   toast.classList.add("show");
   clearTimeout(tt);
-  tt = setTimeout(() => toast.classList.remove("show"), 2000);
+  tt = setTimeout(() => toast.classList.remove("show"), 4200);
 };
 const YAY = [
   "¡Mara-villoso!",
@@ -81,6 +83,8 @@ function render() {
         `<button data-v="${v}" ${view === v ? 'aria-current="page"' : ""}>${icon(i)}${label}${v === "week" && S.plan.length ? `<small>${S.plan.length}</small>` : ""}</button>`,
     )
     .join("");
+  if (cooking && !S.plan.some((item) => item.dish === cooking.dish))
+    cooking = null;
   root.innerHTML =
     view === "kitchen"
       ? kitchen()
@@ -93,6 +97,11 @@ function render() {
             : home();
 }
 function go(v) {
+  if (v !== "kitchen") {
+    stopAwake();
+    cooking = null;
+    selectedDay = null;
+  }
   view = v;
   cur = null;
   q = "";
@@ -232,7 +241,22 @@ function account(error = "") {
      ? `<p>${offline ? "No se ha podido actualizar la semana." : "Menú compartido con tu casa."}</p><button class="pri" id="refresh">Actualizar</button> <button class="ghost" id="leave">Salir de casa</button>`
      : `<p>Tu menú se guarda en este dispositivo. Para ver la semana compartida, introduce el código de casa. Los dos menús se mantienen separados.</p>
  <form><input type="password" aria-label="Código de casa" placeholder="Código de casa" required pattern="[A-Za-z0-9]{10,64}" maxlength="64" autocomplete="off"><p role="alert">${error}</p><button class="pri">Entrar en casa</button></form>`
- }</div>`);
+ }
+ <section class="preferences">
+ <label for="start">Al abrir Judith Eats</label>
+ <select id="start">${Object.entries(tabs)
+   .map(
+     ([v, [, label]]) =>
+       `<option value="${v}" ${v === (ls.get("je-start") || "home") ? "selected" : ""}>${label}</option>`,
+   )
+   .join("")}</select>
+ ${installButton()}</section></div>`);
+  $("#start").onchange = (e) => ls.set("je-start", e.target.value);
+  if ($("#install"))
+    $("#install").onclick = () => {
+      dlg.close();
+      install(modal);
+    };
   if (code) {
     $("#refresh").onclick = () => {
       dlg.close();
@@ -269,7 +293,7 @@ async function connect(key) {
     code = key;
     ls.set("je-code", key);
     ls.del("je-cache");
-    go(view === "kitchen" ? "kitchen" : "home");
+    go(view);
     live = listen(key, schedule, (value) => {
       connected = value;
       poll();
@@ -292,28 +316,99 @@ let live = null,
   pending = false,
   revision = 0,
   audio = null;
+let selectedDay = null;
+let cooking = null;
+let wakeLock = null;
+let wantAwake = false;
+async function keepAwake() {
+  if (!wantAwake || document.hidden || wakeLock || view !== "kitchen") return;
+  try {
+    const lock = await navigator.wakeLock.request("screen");
+    if (view !== "kitchen" || !wantAwake || wakeLock) {
+      await lock.release();
+      return;
+    }
+    wakeLock = lock;
+    lock.addEventListener("release", () => {
+      if (wakeLock === lock) {
+        wakeLock = null;
+        showWakeStatus();
+      }
+    });
+  } catch {
+    wantAwake = false;
+    say("El dispositivo no permite mantener la pantalla encendida");
+  }
+  showWakeStatus();
+}
+function showWakeStatus() {
+  const button = $("#awake");
+  if (button) {
+    button.textContent = wakeLock
+      ? "Pantalla activa"
+      : "Mantener pantalla encendida";
+    button.setAttribute("aria-pressed", !!wakeLock);
+  }
+}
+function stopAwake() {
+  wantAwake = false;
+  wakeLock?.release();
+  wakeLock = null;
+  showWakeStatus();
+}
+document.addEventListener("visibilitychange", keepAwake);
+function recipePanel() {
+  const d = DISH[cooking.dish],
+    steps = recipes[d.id],
+    index = cooking.step;
+  return `<section class="guide" id="guide" aria-label="Receta paso a paso">
+ <div class="guidePhoto">${pic(d.id)}<button class="close" data-action="exit" aria-label="Cerrar receta">${icon("x")}</button></div>
+ <div class="steps"><h2>${esc(d.n)}</h2>
+ <details><summary>Ingredientes · ${d.ing.length}</summary>${esc(d.ing.join(" · "))}</details>
+ <div class="track">${steps.map((_, i) => `<i class="${i <= index ? "passed" : ""}"></i>`).join("")}</div>
+ <div aria-live="polite"><b>Paso ${index + 1} de ${steps.length}</b><p>${steps[index]}</p></div>
+ <div class="actions"><button data-action="prev" class="ghost" ${index === 0 ? "disabled" : ""}>${icon("arrow-left")}Anterior</button>
+ <button data-action="next" class="pri">${index + 1 === steps.length ? "¡Listo!" : "Siguiente"}${icon(index + 1 === steps.length ? "check" : "arrow-right")}</button></div></div></section>`;
+}
 function kitchen() {
-  const orders = S.plan
-    .filter((p) => p.day === todayName())
-    .sort((a, b) => a.meal.localeCompare(b.meal));
-  return `<div class="heading"><h1>Cocina</h1><button class="ghost" id="sound" aria-pressed="${!!audio}">${audio ? "Silenciar" : "Activar sonido"}</button></div>
- <p role="status">${!code ? "Solo en este dispositivo. Entra en Mi casa con el mismo código que Judith." : offline ? "Sin conexión · Último menú recibido" : connected ? "🟢 En directo · Mantén abierta la app" : "Actualización automática · Mantén abierta la app"}</p>
- ${!code ? '<button class="pri" id="join">Entrar en mi casa</button>' : ""}
- ${["Cena", "Comida"]
-   .map(
-     (meal) =>
-       `<h2>${meal} de hoy</h2><div class="grid">${
-         orders
-           .filter((p) => p.meal === meal)
-           .map(({ dish }) => {
-             const d = DISH[dish];
-             return `<article class="card"><div class="cover">${pic(dish)}</div><div class="b"><h3>${esc(d.n)}</h3>${esc(d.ing.join(" · ") || d.ds)}</div></article>`;
-           })
-           .join("") || "<p>Aún no hay pedidos.</p>"
-       }</div>`,
-   )
-   .join("")}
- <button class="ghost" data-v="week">Ver toda la semana</button>`;
+  const today = todayName(),
+    day = selectedDay || today;
+  const orders = S.plan.filter((p) => p.day === day);
+  const liveLabel = !code
+    ? "En este dispositivo"
+    : offline
+      ? "Sin conexión"
+      : connected
+        ? "En directo"
+        : "Actualización automática";
+  return `<section class="chef">
+ <div><span class="signal" role="status"><i class="${code && !offline ? "online" : ""}"></i>${liveLabel}</span>
+ <h1>Cocina</h1>
+ <p>${!code ? "Usa el mismo código que Judith para recibir sus pedidos." : offline ? "Último menú recibido. Intentando reconectar…" : "Mara te avisa si cambia el pedido. Deja la app abierta."}</p>
+ <div class="actions">${!code ? '<button class="pri" id="join">Entrar en mi casa</button>' : ""}<button class="ghost" id="sound" aria-pressed="${!!audio}">${audio ? "Silenciar" : "Activar sonido"}</button>
+ ${navigator.wakeLock ? `<button class="ghost" id="awake" aria-pressed="${!!wakeLock}">${wakeLock ? "Pantalla activa" : "Mantener pantalla encendida"}</button>` : ""}</div></div>
+ </section>
+ ${cooking ? recipePanel() : ""}
+ <div class="days">${DAYS.map((x) => {
+   const count = S.plan.filter((p) => p.day === x).length;
+   return `<button data-kday="${x}" aria-label="${x}, ${count} pedidos" aria-pressed="${x === day}">${x === today ? "Hoy" : x.slice(0, 3)}<small>${count || "–"}</small></button>`;
+ }).join("")}</div>
+ <div class="meals">${["Cena", "Comida"]
+   .map((meal) => {
+     const list = orders.filter((p) => p.meal === meal);
+     return `<section class="course"><h2>${meal} ${day === today ? "de hoy" : "del " + day.toLowerCase()}</h2>
+ ${
+   list
+     .map(({ dish }) => {
+       const d = DISH[dish];
+       return `<article class="ticket">${pic(dish)}<div><h3>${esc(d.n)}</h3><p>${esc(d.ing.join(" · ") || d.ds)}</p>
+ ${recipes[dish] ? `<button class="pri" data-cook="${dish}">${cooking?.dish === dish ? "Continuar" : "Cocinar paso a paso"} ${icon("arrow-right")}</button>` : ""}</div></article>`;
+     })
+     .join("") || '<p class="vacant">Aún no hay pedidos.</p>'
+ }
+ <button class="add full" data-slot="${day}" data-meal="${meal}">${icon("plus")}Elegir plato</button></section>`;
+   })
+   .join("")}</div>`;
 }
 function chime() {
   if (!audio) return;
@@ -337,6 +432,10 @@ dlg.addEventListener("close", () => {
   if (pending) schedule();
 });
 async function refresh() {
+  if (!code && lastDay !== todayName() && !dlg.open) {
+    lastDay = todayName();
+    render();
+  }
   if (busy || reading || !code || dlg.open || document.hidden) return;
   reading = true;
   pending = false;
@@ -449,6 +548,35 @@ document.addEventListener("click", async (e) => {
     return;
   }
   const { v, filter, fav, d, rm, meal } = b.dataset;
+  if (b.id === "awake") {
+    if (wakeLock) stopAwake();
+    else {
+      wantAwake = true;
+      await keepAwake();
+    }
+    return;
+  }
+  if (b.dataset.kday) {
+    selectedDay = b.dataset.kday === todayName() ? null : b.dataset.kday;
+    render();
+    return;
+  }
+  if (b.dataset.cook || b.dataset.action) {
+    const { cook, action } = b.dataset;
+    if (cook && cook !== cooking?.dish) cooking = { dish: cook, step: 0 };
+    if (action === "prev") cooking.step = Math.max(0, cooking.step - 1);
+    if (action === "next" && ++cooking.step >= recipes[cooking.dish].length) {
+      cooking = null;
+      say("¡A la mesa, Judith!");
+    }
+    if (action === "exit") cooking = null;
+    render();
+    if (cooking) {
+      $("#guide").scrollIntoView({ block: "nearest" });
+      $("#guide [data-action=next]").focus({ preventScroll: true });
+    }
+    return;
+  }
   if (v) {
     go(v);
     if (v === "kitchen") schedule();
@@ -543,10 +671,27 @@ if (url.searchParams.has("k")) {
   history.replaceState(null, "", url);
 }
 
+function takeShortcut() {
+  const target = location.hash.slice(1);
+  if (!Object.hasOwn(tabs, target)) return null;
+  const clean = new URL(location.href);
+  clean.hash = "";
+  history.replaceState(null, "", clean);
+  return target;
+}
+const preferred = ls.get("je-start");
+view = takeShortcut() ?? (Object.hasOwn(tabs, preferred) ? preferred : "home");
+window.addEventListener("hashchange", () => {
+  const target = takeShortcut();
+  if (target) {
+    if (dlg.open) dlg.close();
+    go(target);
+    schedule();
+  }
+});
 const key = invite ?? ls.get("je-code");
 if (key && /^[A-Za-z0-9]{10,64}$/.test(key)) {
   root.textContent = "Abriendo la cocina…";
-  view = "home";
   await connect(key);
   if (!code) render();
 } else render();

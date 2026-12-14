@@ -2,14 +2,23 @@
 
 Dos móviles, una cena. Web estática para GitHub Pages con un catálogo de restaurantes caseros y un menú semanal compartido mediante Supabase.
 
+## Guardar la app con el icono de Mara
+
+En **Mi casa** puedes elegir la pantalla que se abrirá en este dispositivo y pulsar **Añadir a pantalla de inicio**. En iPhone, usa Compartir en Safari y elige Añadir a pantalla de inicio. En Android usa Instalar aplicación en Chrome. Si ya tenías un acceso antiguo, añade el nuevo y comprueba el icono antes de quitar el anterior. Guarda el código de casa por si el dispositivo te lo vuelve a pedir.
+
+La instalación requiere HTTPS o localhost. El manifiesto usa rutas relativas para funcionar en GitHub Pages. En sistemas compatibles, mantén pulsado el icono para abrir Cocina, Mi semana o Compra. El enlace de inicio nunca incluye el código de casa.
+
 ## Para pedir y cocinar
 
 1. Abrid **Mi casa** en ambos dispositivos e introducid el mismo código. También funciona el enlace privado con `?k=CODIGO`. La app quita el código de la barra de direcciones. Guardad el enlace en privado.
 2. En **Explorar**, elegid un plato, el día y **Cena**. En el otro móvil abrid **Cocina** para ver la cena de hoy y los ingredientes. El resto de los días se ve en **Mi semana**.
 3. Activad el sonido si queréis oír nuevos pedidos o cancelaciones. Dejad la app visible y la pantalla encendida. Al volver a la app se consulta la semana. No se envían notificaciones push al móvil bloqueado.
-4. **Compra** agrupa ingredientes de toda la semana. El multiplicador cuenta platos que usan el ingrediente. No representa gramos ni raciones.
+4. En **Cocina**, selecciona un día y pulsa **Cocinar paso a paso**. Puedes consultar los ingredientes y avanzar o retroceder sin salir de la vista. Los pasos son orientativos. Terminar una receta solo cierra la guía. Si el navegador lo permite, **Mantener pantalla encendida** evita el bloqueo automático mientras estás en Cocina.
+5. **Compra** agrupa ingredientes de toda la semana. El multiplicador cuenta platos que usan el ingrediente. No representa gramos ni raciones.
 
 Sin código se puede probar con una lista local independiente. Los favoritos también son locales. Salir de casa recupera la lista local. No se traspasan pedidos entre ambas.
+
+Tras una primera carga completa, el catálogo, las recetas y el menú local pueden abrirse sin conexión. Algunas fotos solo se guardan tras verlas. La semana compartida requiere conexión. El service worker no guarda respuestas de Supabase ni enlaces de invitación.
 
 ## Desarrollo
 
@@ -21,6 +30,8 @@ Ejecuta `python3 -m http.server 3000` desde la raíz y abre http://localhost:300
 - `app.js` gestiona la interfaz, el acceso y la sincronización. Una escritura invalida las lecturas anteriores. Ante un fallo de confirmación, actualiza el menú antes de repetir para evitar duplicados.
 
 Para comprobar la sincronización, usa dos perfiles del navegador con el mismo código de prueba. Abre Cocina en uno y añade una cena para hoy desde el otro. Comprueba el aviso, el plato y los ingredientes. Quita el plato desde Mi semana y verifica que desaparece. Repite bloqueando el WebSocket para comprobar el respaldo.
+
+Para probar la instalación sirve la app en una subcarpeta, comprueba el manifiesto en un perfil normal de Chromium y espera a que se active el service worker. Elige Cocina como pantalla inicial, guarda un plato local para hoy y recarga sin conexión. Comprueba los pasos de la receta y los accesos directos. Actualiza la versión de caché en `sw.js` si cambian los archivos precargados.
 
 ## Recursos
 
