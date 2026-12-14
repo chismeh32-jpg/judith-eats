@@ -1,0 +1,27 @@
+{
+  "id": "./",
+  "name": "Judith Eats",
+  "short_name": "Judith Eats",
+  "description": "Elige tus platos, organiza la semana y recibe los pedidos en Cocina.",
+  "lang": "es",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#fffbf5",
+  "theme_color": "#fffbf5",
+  "icons": [
+    { "src": "assets/mara-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "assets/mara-512.png", "sizes": "512x512", "type": "image/png" },
+    {
+      "src": "assets/mara-maskable.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    { "name": "Cocina", "url": "./#kitchen" },
+    { "name": "Mi semana", "url": "./#week" },
+    { "name": "Lista de la compra", "url": "./#shop" }
+  ]
+}
