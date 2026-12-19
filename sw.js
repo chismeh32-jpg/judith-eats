@@ -1,12 +1,16 @@
 // Cache public files only. Never persist invitation URLs, RPCs or household data.
 const base = new URL(self.registration.scope);
 const prefix = "judith-eats-" + base.pathname + "-";
-const version = prefix + "v7";
+const version = prefix + "v8";
 const files = [
   "index.html",
   "manifest.webmanifest",
   "style.css",
   "app.js",
+  "planning.mjs",
+  "catalog.mjs",
+  "poke.mjs",
+  "bowl-ui.js",
   "api.js",
   "install.js",
   "live.js",
@@ -59,7 +63,7 @@ self.addEventListener("fetch", (event) => {
   const page =
     request.mode === "navigate" && (path === "" || path === "index.html");
   const photo = /^img\/[a-z]+\.jpg$/.test(path);
-  if (url.search === "?v=3") url.search = "";
+  if (["?v=3", "?v=8"].includes(url.search)) url.search = "";
   if (!page && (url.search || (!urls.has(url.href) && !photo))) return;
   event.respondWith(
     (async () => {
@@ -92,20 +96,26 @@ self.addEventListener("push", (event) => {
     d = event.data ? event.data.json() : {};
   } catch {}
   event.waitUntil(
-    self.registration.showNotification(String(d.title || "JudEat").slice(0, 60), {
-      body: String(d.body || "Hay cambios en el menú").slice(0, 160),
-      icon: new URL("assets/mara-192.png", base).href,
-      badge: new URL("assets/mara-192.png", base).href,
-      tag: "judeat",
-      renotify: true,
-    }),
+    self.registration.showNotification(
+      String(d.title || "JudEat").slice(0, 60),
+      {
+        body: String(d.body || "Hay cambios en el menú").slice(0, 160),
+        icon: new URL("assets/mara-192.png", base).href,
+        badge: new URL("assets/mara-192.png", base).href,
+        tag: "judeat",
+        renotify: true,
+      },
+    ),
   );
 });
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
   event.waitUntil(
     (async () => {
-      for (const c of await self.clients.matchAll({ type: "window", includeUncontrolled: true }))
+      for (const c of await self.clients.matchAll({
+        type: "window",
+        includeUncontrolled: true,
+      }))
         if (c.url.startsWith(base.href)) return c.focus();
       return self.clients.openWindow(new URL("./#week", base).href);
     })(),

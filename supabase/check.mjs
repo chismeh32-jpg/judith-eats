@@ -5,7 +5,7 @@ const key = crypto.randomUUID().replaceAll("-", "");
 await db.exec(`create role anon;create role authenticated;create role service_role;
 create schema judith;
 create table judith.config(id integer primary key,code_hash text not null);
-create table judith.plan(id bigserial primary key,day text,meal text,dish text check(dish ~ '^[a-z]{2,24}$'));
+create table judith.plan(id bigserial primary key,day text,meal text constraint plan_meal_check check(meal in ('Comida','Cena')),dish text check(dish ~ '^[a-z]{2,24}$'));
 create table judith.done(item text primary key);
 create function judith.check_code(text) returns void language plpgsql as $$begin end$$;
 insert into judith.config values(1,encode(sha256(convert_to('${key}','UTF8')),'hex'));
@@ -127,4 +127,29 @@ await db.exec("reset role; set role anon");
 assert.equal((await q1("select public.je_push($1,'unsubscribe',$2) r", [j.token, JSON.stringify(sub)])).on, false);
 await assert.rejects(db.query("select * from judith.history"));
 console.log("EXTRAS OK");
-await db.close();
+await db.exec('reset role')
+await db.exec(fs.readFileSync('supabase/semana.sql','utf8'))
+await db.exec('set role anon')
+const change=(action,value,id=null,dish=null,token=yt)=>db.query('select public.je_review($1,$2,$3,$4,$5)',[token,action,value,id,dish])
+await db.query("select public.je_add($1,'Lunes','Desayuno','tostada')",[yt])
+const breakfast=(await get(j.token)).plan.at(-1)
+await change('wish','Algo con aguacate',breakfast.id,'tostada',j.token)
+assert.equal((await get(yt)).plan.at(-1).craving,'Algo con aguacate')
+await change('swap','wraps',breakfast.id,'tostada')
+await assert.rejects(change('swap','frittata',breakfast.id,'tostada'))
+await change('rate','1',breakfast.id,'wraps',j.token)
+await change('wildcard','Jueves')
+await change('done','wraps:1')
+const plan=await get(yt)
+assert.equal(plan.plan.at(-1).craving,null)
+assert.equal(plan.review.wildcard,'Jueves')
+assert.equal(plan.review.ratings.wraps,1)
+assert.deepEqual(plan.review.prep,['wraps:1'])
+await assert.rejects(change('wildcard','Martes',null,null,'invalid'))
+await db.query("select public.je_add($1,'Lunes','Cena','poke_p2_1_0_0012_12_01356_12')",[yt])
+assert.equal((await get(j.token)).plan.at(-1).dish,'poke_p2_1_0_0012_12_01356_12')
+await db.query("select public.je_clear($1)",[yt])
+assert.equal((await get(yt)).review.wildcard,null)
+assert.equal((await get(j.token)).review.ratings.wraps,1)
+console.log("SEMANA OK")
+await db.close()

@@ -1,3 +1,5 @@
+import { dishes } from "./catalog.mjs";
+import { bowl, groups } from "./poke.mjs";
 export const DAYS = [
   "Lunes",
   "Martes",
@@ -277,6 +279,75 @@ export const R = [
     ],
   },
 ];
+R.push(
+  {
+    id: "casa",
+    n: "Casa Mara",
+    t: "Casero",
+    c: "#b35e24",
+    tm: "30–60 min",
+    fee: "un achuchón",
+    d: [],
+  },
+  {
+    id: "huerta",
+    n: "La Huerta",
+    t: "Mediterráneo",
+    c: "#508445",
+    tm: "15–30 min",
+    fee: "un beso",
+    d: [],
+  },
+  {
+    id: "desayuno",
+    n: "Desayunos",
+    t: "Desayunos",
+    c: "#b77828",
+    tm: "10–30 min",
+    fee: "un buen día",
+    d: [],
+  },
+);
+for (const entry of dishes) {
+  const r = R.find((r) => r.id === entry.r);
+  r.d.push({ ...entry, ing: Object.keys(entry.quantities) });
+}
+const treats = new Set([
+  "pizza",
+  "carbonara",
+  "hamburguesa",
+  "kebab",
+  "buldak",
+  "bravas",
+]);
+for (const r of R)
+  for (const d of r.d) {
+    d.slots ??= ["bigmac", "poke", "bibimbap", "lentejas"].includes(d.id)
+      ? "LN"
+      : "LC";
+    d.type = treats.has(d.id) ? "Capricho" : "Sano";
+    d.tags = [
+      d.type,
+      ...(d.slots.includes("D") ? ["Desayuno"] : []),
+      ...(d.slots.includes("L") ? ["Comida"] : []),
+      ...(d.slots.includes("N")
+        ? ["Cena ligera"]
+        : d.slots.includes("C")
+          ? ["Cena"]
+          : []),
+    ];
+  }
+export const mealsFor = (d) => [
+  ...(d.slots.includes("D") ? ["Desayuno"] : []),
+  ...(d.slots.includes("L") ? ["Comida"] : []),
+  ...(/[CN]/.test(d.slots) ? ["Cena"] : []),
+];
+export const serving = (d) =>
+  d.parts
+    ? d.serve
+    : d.serve
+      ? "Judith · " + d.serve.replace("|", "  /  Josep · ")
+      : "Judith · ⅖ del plato  /  Josep · ⅗ del plato";
 export const DISH = {};
 R.forEach((r) => r.d.forEach((d) => (DISH[d.id] = { ...d, r })));
 export const normalize = (value) =>
@@ -288,7 +359,17 @@ export const normalize = (value) =>
 export function search(query, restaurant) {
   const words = normalize(query).split(/\s+/);
   return Object.values(DISH).filter((d) => {
-    const haystack = normalize([d.n, d.ds, d.r.t, d.r.n, ...d.ing].join(" "));
+    const haystack = normalize(
+      [
+        d.n,
+        d.ds,
+        d.r.t,
+        d.r.n,
+        ...d.ing,
+        ...d.tags,
+        ...(d.id === "poke" ? groups.flatMap((g) => g.items) : []),
+      ].join(" "),
+    );
     return (
       (!restaurant || d.r.id === restaurant) &&
       words.every((word) => haystack.includes(word))
@@ -305,45 +386,98 @@ export function readPlan(data) {
           p &&
           orderDish(p.dish) &&
           DAYS.includes(p.day) &&
-          ["Comida", "Cena"].includes(p.meal) &&
+          ["Desayuno", "Comida", "Cena"].includes(p.meal) &&
           Number.isSafeInteger(Number(p.id)),
       )
       .map(({ note, ...p }) => ({
         ...p,
         id: Number(p.id),
-        ...(p.dish === "delivery" && typeof note === "string" && note && note.length <= 30
+        ...(p.dish === "delivery" &&
+        typeof note === "string" &&
+        note &&
+        note.length <= 30
           ? { note }
           : {}),
       })),
+    ...(data.review ? { review: data.review } : {}),
     done: data.done.filter((i) => typeof i === "string"),
   };
 }
 // Cantidad orientativa para 2 personas por plato: [cantidad, unidad].
 // Unidad vacía = de despensa, al gusto.
 export const QTY = {
-  "Aceite de oliva": [0, ""], "Aceite de sésamo": [0, ""], Aceitunas: [50, "g"],
-  Aguacate: [1, "ud"], Ajo: [2, "dientes"], "Alga nori": [4, "hojas"],
-  Arroz: [200, "g"], Atún: [2, "latas"], Bacon: [100, "g"],
-  "Barquitos de tortilla": [8, "ud"], "Brotes de soja": [100, "g"],
-  "Carne de hamburguesa": [2, "ud"], "Carne de kebab": [300, "g"],
-  "Carne de ternera": [250, "g"], "Carne picada": [300, "g"], Cebolla: [1, "ud"],
-  "Cebolla crujiente": [20, "g"], "Cebolla morada": [0.5, "ud"], Cebolleta: [1, "ud"],
-  Champiñones: [150, "g"], "Col lombarda": [150, "g"], Edamame: [100, "g"],
-  "Especias fajitas": [1, "sobre"], Espinacas: [100, "g"], "Fideos Buldak": [2, "paquetes"],
-  "Fideos chinos": [200, "g"], Gochujang: [0, ""], Guacamole: [150, "g"], Huevos: [2, "ud"],
-  Jalapeños: [30, "g"], "Jamón york": [100, "g"], Ketchup: [0, ""], Lechuga: [0.5, "ud"],
-  "Lentejas cocidas": [400, "g"], Macarrones: [200, "g"], Mango: [1, "ud"],
-  "Masa de pizza": [1, "ud"], Mayonesa: [0, ""], Maíz: [1, "lata"], Mostaza: [0, ""],
-  Mozzarella: [125, "g"], Orégano: [0, ""], "Pan de hamburguesa": [2, "ud"],
-  "Pan de pita": [2, "ud"], "Pechuga de pollo": [300, "g"], Pepinillos: [4, "ud"],
-  Pepino: [0.5, "ud"], Pepperoni: [60, "g"], "Pimienta negra": [0, ""],
-  "Pimiento rojo": [1, "ud"], "Pimiento verde": [1, "ud"], Piña: [100, "g"],
-  "Queso cheddar": [4, "lonchas"], "Queso crema": [100, "g"], "Queso de cabra": [80, "g"],
-  "Queso en lonchas": [2, "lonchas"], "Queso parmesano": [50, "g"], "Queso rallado": [50, "g"],
-  Salmón: [250, "g"], "Salsa de ostras": [0, ""], "Salsa de soja": [0, ""],
-  "Salsa de yogur": [0, ""], "Salsa picante": [0, ""], Salsas: [0, ""], Surimi: [100, "g"],
-  Sésamo: [0, ""], Tallarines: [200, "g"], Tomate: [2, "ud"], "Tomate frito": [150, "g"],
-  "Tomate triturado": [400, "g"], "Tortillas de trigo": [6, "ud"], Vinagre: [0, ""],
+  "Aceite de oliva": [0, ""],
+  "Aceite de sésamo": [0, ""],
+  Aceitunas: [50, "g"],
+  Aguacate: [1, "ud"],
+  Ajo: [2, "dientes"],
+  "Alga nori": [4, "hojas"],
+  Arroz: [200, "g"],
+  Atún: [2, "latas"],
+  Bacon: [100, "g"],
+  "Barquitos de tortilla": [8, "ud"],
+  "Brotes de soja": [100, "g"],
+  "Carne de hamburguesa": [2, "ud"],
+  "Carne de kebab": [300, "g"],
+  "Carne de ternera": [250, "g"],
+  "Carne picada": [300, "g"],
+  Cebolla: [1, "ud"],
+  "Cebolla crujiente": [20, "g"],
+  "Cebolla morada": [0.5, "ud"],
+  Cebolleta: [1, "ud"],
+  Champiñones: [150, "g"],
+  "Col lombarda": [150, "g"],
+  Edamame: [100, "g"],
+  "Especias fajitas": [1, "sobre"],
+  Espinacas: [100, "g"],
+  "Fideos Buldak": [2, "paquetes"],
+  "Fideos chinos": [200, "g"],
+  Gochujang: [0, ""],
+  Guacamole: [150, "g"],
+  Huevos: [2, "ud"],
+  Jalapeños: [30, "g"],
+  "Jamón york": [100, "g"],
+  Ketchup: [0, ""],
+  Lechuga: [0.5, "ud"],
+  "Lentejas cocidas": [400, "g"],
+  Macarrones: [200, "g"],
+  Mango: [1, "ud"],
+  "Masa de pizza": [1, "ud"],
+  Mayonesa: [0, ""],
+  Maíz: [1, "lata"],
+  Mostaza: [0, ""],
+  Mozzarella: [125, "g"],
+  Orégano: [0, ""],
+  "Pan de hamburguesa": [2, "ud"],
+  "Pan de pita": [2, "ud"],
+  "Pechuga de pollo": [300, "g"],
+  Pepinillos: [4, "ud"],
+  Pepino: [0.5, "ud"],
+  Pepperoni: [60, "g"],
+  "Pimienta negra": [0, ""],
+  "Pimiento rojo": [1, "ud"],
+  "Pimiento verde": [1, "ud"],
+  Piña: [100, "g"],
+  "Queso cheddar": [4, "lonchas"],
+  "Queso crema": [100, "g"],
+  "Queso de cabra": [80, "g"],
+  "Queso en lonchas": [2, "lonchas"],
+  "Queso parmesano": [50, "g"],
+  "Queso rallado": [50, "g"],
+  Salmón: [250, "g"],
+  "Salsa de ostras": [0, ""],
+  "Salsa de soja": [0, ""],
+  "Salsa de yogur": [0, ""],
+  "Salsa picante": [0, ""],
+  Salsas: [0, ""],
+  Surimi: [100, "g"],
+  Sésamo: [0, ""],
+  Tallarines: [200, "g"],
+  Tomate: [2, "ud"],
+  "Tomate frito": [150, "g"],
+  "Tomate triturado": [400, "g"],
+  "Tortillas de trigo": [6, "ud"],
+  Vinagre: [0, ""],
   Zanahoria: [1, "ud"],
 };
 const QTY_DISH = {
@@ -353,15 +487,21 @@ const QTY_DISH = {
   bigmac: { Tomate: [1, "ud"], "Queso cheddar": [2, "lonchas"] },
   hamburguesa: { "Queso cheddar": [2, "lonchas"] },
 };
+export function quantityFor(d, name) {
+  if (d.quantities) return d.quantities[name] || [0, ""];
+  // El catálogo original medía dos raciones completas.
+  const [n, u] = QTY_DISH[d.id]?.[name] || QTY[name] || [0, ""];
+  return [(n * 5) / 6, u];
+}
 export const qtyOf = (dishId, name) =>
-  QTY_DISH[dishId]?.[name] || QTY[name] || [0, ""];
-const fmtN = (n) => String(Math.round(n * 10) / 10).replace(".", ",");
+  quantityFor(orderDish(dishId) || { id: dishId }, name);
+const fmtN = (n) => String(Math.round(n * 100) / 100).replace(".", ",");
 export function amount(sum) {
   const parts = Object.entries(sum)
     .filter(([u, n]) => u && n > 0)
     .map(([u, n]) =>
       u === "g" && n >= 1000
-        ? fmtN(n / 1000) + " kg"
+        ? String(Math.round(n) / 1000).replace(".", ",") + " kg"
         : u === "ud"
           ? fmtN(n) + (n === 1 ? " ud" : " uds")
           : fmtN(n) + " " + u,
@@ -370,17 +510,46 @@ export function amount(sum) {
 }
 export function ingredients(plan) {
   const m = {};
+  const portions = {};
   plan.forEach((p) => {
     const d = orderDish(p.dish);
-    (d?.ing || []).forEach((i) => {
+    if (!d) return;
+    const batches = { crema: 2, muffins: 2, wraps: 2, frittata: 3 };
+    const count = (portions[p.dish] = (portions[p.dish] || 0) + 1);
+    if ((count - 1) % (batches[d.id] || 1)) return;
+    d.ing.forEach((i) => {
       const o = (m[i] = m[i] || { c: 0, f: new Set(), sum: {} });
       o.c++;
       o.f.add(d.n);
-      const [n, u] = qtyOf(d.id, i);
+      let [n, u] = quantityFor(d, i);
+      if (
+        u === "cdta" &&
+        ["Aceite de oliva", "Miel", "Mostaza", "Aceite de sésamo"].includes(i)
+      ) {
+        n /= 3;
+        u = "cda";
+      }
       o.sum[u] = (o.sum[u] || 0) + n;
     });
   });
-  for (const o of Object.values(m)) o.q = amount(o.sum);
+  for (const [name, o] of Object.entries(m)) {
+    if (
+      o.sum.ud &&
+      [
+        "Huevos",
+        "Pan de hamburguesa",
+        "Tortillas de trigo",
+        "Pan de pita",
+        "Masa de pizza",
+        "Carne de hamburguesa",
+        "Barquitos de tortilla",
+      ].includes(name)
+    )
+      o.sum.ud = Math.ceil(o.sum.ud);
+    for (const unit of ["g", "ml"])
+      if (o.sum[unit]) o.sum[unit] = Math.round(o.sum[unit]);
+    o.q = amount(o.sum);
+  }
   return Object.entries(m).sort((a, b) => a[0].localeCompare(b[0], "es"));
 }
 
@@ -420,6 +589,7 @@ export const extras = {
   lentejas: ["Maíz", "Aguacate", "Aceitunas"],
   delivery: [],
 };
+for (const d of dishes) extras[d.id] = [];
 export function options(id) {
   return [...DISH[id].ing, ...extras[id]];
 }
@@ -436,6 +606,10 @@ export function variant(id, selected) {
 export function orderDish(key) {
   if (typeof key !== "string") return null;
   if (Object.hasOwn(DISH, key)) return DISH[key];
+  if (key.startsWith("poke_p2_")) {
+    const built = bowl(key);
+    return built ? { ...DISH.poke, ...built } : null;
+  }
   const match = /^([a-z]+)_v1_([a-z0-9]{1,5})$/.exec(key);
   if (!match || !Object.hasOwn(DISH, match[1])) return null;
   const [, id, raw] = match,
