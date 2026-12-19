@@ -1,5 +1,14 @@
+import { createBowl } from "./bowl-ui.js";
+import { fishCare } from "./poke.mjs";
+import {
+  alternatives,
+  suggestion,
+  surprise,
+  eligible,
+  prepTasks,
+} from "./planning.mjs";
 import { installButton, install } from "./install.js";
-import { recipes, stepsFor } from "./recipes.mjs";
+import { recipes, stepsFor } from "./recipes.mjs?v=8";
 import { listen } from "./live.js";
 import {
   R,
@@ -13,7 +22,11 @@ import {
   extras,
   variant,
   rowName,
-} from "./menu.mjs?v=3";
+  mealsFor,
+  serving,
+  amount,
+  quantityFor,
+} from "./menu.mjs?v=8";
 import { access, rpc, ls, notify } from "./api.js?v=3";
 const $ = (s) => document.querySelector(s);
 const esc = (s) =>
@@ -52,7 +65,8 @@ let S = empty(),
   me = "",
   busy = false,
   offline = false;
-let view = "home",
+let quick = "",
+  view = "home",
   cur = null,
   q = "",
   slot = null;
@@ -96,15 +110,17 @@ function render() {
   )
     cooking = null;
   root.innerHTML =
-    view === "kitchen"
-      ? kitchen()
-      : view === "week"
-        ? vWeek()
-        : view === "shop"
-          ? vShop()
-          : view === "fav"
-            ? `<h1>Favoritos</h1>${restaurants(R.filter((r) => favorites.has(r.id))) || '<div class="empty">Pulsa el corazón de un restaurante para guardarlo aquí.<button class="pri" data-v="home">Explorar restaurantes</button></div>'}`
-            : home();
+    view === "prep"
+      ? vPrep()
+      : view === "kitchen"
+        ? kitchen()
+        : view === "week"
+          ? vWeek()
+          : view === "shop"
+            ? vShop()
+            : view === "fav"
+              ? `<h1>Favoritos</h1>${restaurants(R.filter((r) => favorites.has(r.id))) || '<div class="empty">Pulsa el corazón de un restaurante para guardarlo aquí.<button class="pri" data-v="home">Explorar restaurantes</button></div>'}`
+              : home();
 }
 function go(v) {
   if (!code) return;
@@ -113,6 +129,7 @@ function go(v) {
     cooking = null;
     selectedDay = null;
   }
+  quick = "";
   view = v;
   cur = null;
   q = "";
@@ -121,23 +138,41 @@ function go(v) {
   poll();
   scrollTo(0, 0);
 }
-const emoji = ["🍕", "🌮", "🍔", "🍜", "🥙", "🥗", "🛵"];
+const emoji = ["🍕", "🌮", "🍔", "🍜", "🥙", "🥗", "🛵", "🥔", "🥗", "🍳"];
+const filters = ["Cena ligera", "Desayuno", "Con patata", "Capricho"];
+function badges(d) {
+  return `<span class="tags">${d.tags.map((t) => `<small class="${t === "Capricho" ? "treat" : ""}">${t}</small>`).join("")}</span>`;
+}
+function visible() {
+  return search(q, cur).filter(
+    (d) =>
+      (!slot || eligible(d, slot.meal, slot.day)) &&
+      (!quick ||
+        (quick === "Con patata"
+          ? d.ing.includes("Patatas")
+          : d.tags.includes(quick))),
+  );
+}
+function specials() {
+  return `<div class="quick">${filters.map((t) => `<button data-quick="${t}" aria-pressed="${quick === t}">${t}</button>`).join("")}${slot?.meal === "Desayuno" ? "" : '<button class="bowlLink" data-d="poke">Crea tu poke</button>'}</div>`;
+}
+
 function home() {
   const today = S.plan.filter((p) => p.day === todayName());
   return `<section class="hero">
  <div class="note">¡Mara al reparto!<svg viewBox="0 0 90 45"><path d="M4 3 Q18 53 84 19 M68 15 L85 19 75 33"/></svg></div>
- <div class="intro"><h1>¿Qué te apetece<br> hoy, <em>Judith?</em></h1>
- <p>Tú eliges, él cocina y Mara supervisa.</p>
+ <div class="intro"><h1>¿Qué toca hoy,<br> <em>Judith?</em></h1>
+ <p>Él lo planea, tú solo disfrutas. Mara supervisa.</p>
  <label class="search">${icon("search")}<input type="search" aria-label="Buscar platos, restaurantes o ingredientes" placeholder="Busca platos o ingredientes…" id="q" value="${esc(q)}"></label></div></section>
- ${slot ? `<button class="today" data-v="week">${icon("arrow-left")} Eligiendo para el ${slot.day.toLowerCase()} · ${slot.meal}</button>` : today.length ? `<button class="today" data-v="week">Hoy toca ${today.map((p) => esc(rowName(p))).join(" + ")} ${icon("arrow-right")}</button>` : ""}
- <div class="chips"><button data-filter="" aria-pressed="${!cur}">${icon("grid-2x2")}Todos</button>${R.map((r, i) => `<button data-filter="${r.id}" aria-pressed="${cur === r.id}"><span>${emoji[i]}</span>${i === 6 ? "A domicilio" : r.t}</button>`).join("")}</div>
- <section id="results">${results()}</section>`;
+ ${slot ? `<button class="today" data-v="week">${icon("arrow-left")} Eligiendo para el ${slot.day.toLowerCase()} · ${slot.meal}</button>` : today.length ? `<button class="today" data-v="week">Hoy · ${S.review?.wildcard === todayName() ? "Comodín · Judith elige · " : ""}${today.map((p) => p.meal + " · " + esc(orderDish(p.dish).n)).join(" / ")} ${icon("arrow-right")}</button>` : '<button class="today" data-v="week">Hoy aún no hay platos · Ver mi semana</button>'}
+ ${wishes()}<div class="chips"><button data-filter="" aria-pressed="${!cur}">${icon("grid-2x2")}Todos</button>${R.map((r, i) => `<button data-filter="${r.id}" aria-pressed="${cur === r.id}"><span>${emoji[i]}</span>${i === 6 ? "A domicilio" : r.t}</button>`).join("")}</div>
+ ${specials()}<section id="results">${results()}</section>`;
 }
 function results() {
   const r = R.find((r) => r.id === cur),
-    list = search(q, cur);
-  return `<div class="heading"><h2>${q.trim() ? "Resultados" : r ? esc(r.n) : "Restaurantes"}</h2><span class="hbtns"><button id="wheel">${icon("dices")}Ruleta</button>${list.length ? `<button id="random">${icon("dices")}Sorpréndeme</button>` : ""}</span></div>
- ${r || q.trim() ? (list.length ? `<div class="grid">${list.map((d) => `<button class="card" data-d="${d.id}"><div class="cover">${pic(d.id)}<span class="pill">${esc(d.r.n)}</span></div><div class="b"><h3>${esc(d.n)}${icon("plus")}</h3>${esc(d.ds)}</div></button>`).join("")}</div>` : '<div class="empty">Ni Mara lo encuentra. Prueba con otro ingrediente.<button class="pri" data-filter="">Ver todos</button></div>') : restaurants(R)}`;
+    list = visible();
+  return `<div class="heading"><h2>${quick || (slot ? slot.meal : q.trim() ? "Resultados" : r ? esc(r.n) : "Restaurantes")}</h2><span class="hbtns"><button id="wheel">${icon("dices")}Ruleta</button>${list.length ? `<button id="random">${icon("dices")}Sorpréndeme</button>` : ""}</span></div>
+ ${r || q.trim() || quick || slot ? (list.length ? `<div class="grid">${list.map((d) => `<button class="card" data-d="${d.id}"><div class="cover">${pic(d.id)}<span class="pill">${esc(d.r.n)}</span></div><div class="b"><h3>${esc(d.n)}${icon("plus")}</h3>${badges(d)}${esc(d.ds)}</div></button>`).join("")}</div>` : '<div class="empty">Ni Mara lo encuentra. Prueba con otro ingrediente.<button class="pri" data-filter="">Ver todos</button></div>') : restaurants(R)}`;
 }
 function restaurants(list) {
   if (!list.length) return "";
@@ -150,32 +185,102 @@ function restaurants(list) {
     })
     .join("")}</div>`;
 }
+function weekControls(p) {
+  const d = orderDish(p.dish);
+  return `<div class="review">
+ <div class="reviewHead">${pic(d.id)}<div><strong>${esc(p.note ? rowName(p) : d.n)}</strong>${badges(d)}</div>
+ <button class="x" aria-label="Quitar ${esc(d.n)}" data-rm="${p.id}">×</button></div>${note(d)}
+ ${p.craving ? `<p class="changes">Antojo · ${esc(p.craving)}</p>` : ""}
+ <div class="tools"><button data-swap="${p.id}">Cambiar</button>${[1, -1].map((n) => `<button aria-label="${n === 1 ? "Me gusta" : "No me gusta"} · ${esc(d.n)}" aria-pressed="${p.vote === n}" data-vote="${n}" data-id="${p.id}">${n === 1 ? "👍" : "👎"}</button>`).join("")}</div>
+ <button class="wish" data-wish="${p.id}">Me apetece otra cosa</button>
+ </div>`;
+}
+function sectionFor(day, meal) {
+  const entries = S.plan.filter((p) => p.day === day && p.meal === meal);
+  const pick = suggestion(day, meal, S.review?.ratings);
+  return `<section class="planSlot"><div class="slotTitle">${meal === "Desayuno" ? day : meal}
+ <button data-slot="${day}" data-meal="${meal}" aria-label="Elegir plato para ${day}, ${meal}">+ Elegir plato</button></div>
+ ${entries.map(weekControls).join("") || `<button class="suggestion" data-suggest="${pick.id}" data-for-day="${day}" data-for-meal="${meal}">${pic(pick.id)}<span><small>Sugerencia sana</small>${esc(pick.n)}</span>${icon("plus")}</button>`}
+ </section>`;
+}
+function wishes() {
+  const rows = S.plan.filter((p) => p.craving);
+  return rows.length
+    ? `<aside class="wishes"><h3>Antojos de la semana</h3>${rows.map((p) => `<div><span><b>${p.day} · ${p.meal}</b><br>${esc(p.craving)}</span><button class="ghost" data-resolve="${p.id}">Atendido</button></div>`).join("")}</aside>`
+    : "";
+}
 function vWeek() {
-  const tn = todayName();
-  return `<div><h2 class="sec" >Mi semana</h2><div class="week">${DAYS.map(
-    (dy) =>
-      `<div class="day ${dy === tn ? "now" : ""}"><h3>${dy}${dy === tn ? "<small>Hoy</small>" : ""}</h3>${[
-        "Comida",
-        "Cena",
-      ]
-        .map((m) => {
-          const L = S.plan.filter((p) => p.day === dy && p.meal === m);
-          return `<div class="slot"><div class="lbl">${m}</div>${L.length ? `<div style="flex:1;display:grid;gap:6px">${L.map((p) => `<div class="item"><div class="th" style="background:${orderDish(p.dish).r.c}">${pic(orderDish(p.dish).id)}</div><span>${esc(p.note ? rowName(p) : orderDish(p.dish).n)}${note(orderDish(p.dish))}</span><button class="x" aria-label="Quitar" data-rm="${Number(p.id)}">×</button></div>`).join("")}</div>` : `<button class="add" data-slot="${dy}" data-meal="${m}">+ Elegir plato</button>`}</div>`;
-        })
-        .join("")}</div>`,
-  ).join("")}</div>
- <div class="row"><a class="pri"  target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(text())}">Enviar por WhatsApp</a><button class="ghost" id="copy">Copiar</button><button class="ghost" id="history">${icon("clock")}Historial</button><button class="ghost" id="clr">Vaciar semana</button></div></div>`;
+  const treats = S.plan.filter(
+    (p) => orderDish(p.dish).type === "Capricho",
+  ).length;
+  return `<div><div class="heading"><h2>Mi semana</h2><button class="pri" data-v="prep">Domingo de cocina</button></div>
+ <p>Josep lo deja listo el sábado. Judith, si te gusta el menú, ya está aprobado.</p>
+ ${treats > 1 ? `<p class="changes">Esta semana hay ${treats} caprichos. Si os apetece variar, Mara sugiere una cena ligera.</p>` : ""}
+ ${wishes()}
+ <h3>Desayunos de la semana</h3><div class="breakfasts">${DAYS.slice(0, 5)
+   .map((day) => sectionFor(day, "Desayuno"))
+   .join("")}</div>
+ <h3>Comidas y cenas</h3>
+ <div class="week">${DAYS.map(
+   (
+     day,
+     i,
+   ) => `<div class="day ${day === todayName() ? "now" : ""}"><h3>${day}${day === todayName() ? "<small>Hoy</small>" : ""}</h3>
+ <button class="joker" data-joker="${day}" aria-pressed="${day === S.review?.wildcard}">${day === S.review?.wildcard ? "★ Comodín · Judith elige" : "☆ Marcar comodín"}</button>
+ ${i >= 5 ? sectionFor(day, "Desayuno") : ""}${sectionFor(day, "Comida")}${sectionFor(day, "Cena")}</div>`,
+ ).join("")}</div>
+ <div class="row"><a class="pri" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(text())}">Enviar por WhatsApp</a><button class="ghost" id="copy">Copiar</button><button class="ghost" id="history">${icon("clock")}Historial</button><button class="ghost" id="clr">Vaciar semana</button></div></div>`;
+}
+function vPrep() {
+  const list = prepTasks(S.plan),
+    done = S.review?.prep || [];
+  return `<div class="prep"><button data-v="week">${icon("arrow-left")} Mi semana</button><h2>Domingo de cocina</h2>
+ <p>Prepara lo de los primeros días. Congela enseguida lo que vayas a comer más tarde. Guarda en frío a 4 °C o menos.</p>
+ <h3>${list.filter((t) => done.includes(t.key)).length} de ${list.length} tareas listas</h3>
+ ${list.map((t) => `<label class="task"><input type="checkbox" data-task="${t.key}" ${done.includes(t.key) ? "checked" : ""}><span><strong>${esc(t.title)}</strong><small>${esc(t.detail)}</small></span><b>≈ ${t.min} min</b></label>`).join("") || "<p>Añade platos caseros a Mi semana y Mara te hará la lista.</p>"}
+ </div>`;
+}
+function review(action, value, p, message) {
+  return save(
+    "je_review",
+    {
+      p_action: action,
+      p_value: String(value),
+      p_id: p?.id ?? null,
+      p_expected: p?.dish ?? null,
+    },
+    message,
+  );
+}
+function changeDish(p) {
+  const list = alternatives(p, S.review?.ratings);
+  modal(`<div class="pad"><h2 id="title">¿Qué te apetece?</h2><p>${p.day} · ${p.meal} · ${orderDish(p.dish).type}</p>
+ ${list.map((d) => `<button class="suggestion" data-alt="${d.id}">${pic(d.id)}<span>${esc(d.n)}</span>${icon("arrow-right")}</button>`).join("")}</div>`);
+  for (const b of dlg.querySelectorAll("[data-alt]"))
+    b.onclick = () => dish(b.dataset.alt, p);
+}
+function requestWish(p) {
+  modal(`<form class="pad" id="craving"><h2 id="title">¿Qué te apetece?</h2><p>${p.day} · ${p.meal}</p>
+ <textarea rows="4" maxlength="250" required aria-label="Antojo" placeholder="Me apetecería…">${esc(p.craving || "")}</textarea>
+ <button class="pri full">Avisar a Josep</button></form>`);
+  $("#craving").onsubmit = (e) => {
+    e.preventDefault();
+    const value = $("#craving textarea").value.trim();
+    if (!value) return;
+    dlg.close();
+    review("wish", value, p, "Antojo enviado a Josep");
+  };
 }
 function vShop() {
   const L = shop(),
     done = new Set(S.done),
     k = L.filter(([i]) => done.has(i)).length;
-  return `<div><h2 class="sec" >La Coco-ina de Mara</h2><p >Cantidades para 2 personas por plato · ${k}/${L.length} en el carrito</p>
+  return `<div><h2 class="sec" >La Coco-ina de Mara</h2><p >Josep · 1 ración / Judith · ⅔ · Cantidades orientativas · ${k}/${L.length} en el carrito</p>
  ${
    L.length
      ? `<div class="shopbox"><div class="prog"><i style="width:${L.length ? (k / L.length) * 100 : 0}%"></i></div><ul class="shop">${L.map(([i, o]) => `<li><label><input type="checkbox" data-k="${esc(i)}" ${done.has(i) ? "checked" : ""}><span>${esc(i)}<span class="for">${esc([...o.f].join(", "))}</span></span><span class="q">${esc(o.q)}</span></label></li>`).join("")}</ul></div>
  <div class="row"><a class="pri"  target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(text())}">Enviar por WhatsApp</a><button class="ghost" id="copy">Copiar</button></div>`
-     : `<div class="empty"><b>Nevera tranquila</b>Cuando Judith elija platos, aquí saldrán los ingredientes.</div>`
+     : `<div class="empty"><b>Nevera tranquila</b>Cuando haya platos en el menú, aquí saldrán los ingredientes.</div>`
  }</div>`;
 }
 function text() {
@@ -204,6 +309,8 @@ function note(d) {
 }
 function customize(d) {
   if (!d.ing.length) return "";
+  if (d.quantities)
+    return `<details class="ingredientList"><summary>Ingredientes · ${d.ing.length}</summary>${ingredientList(d)}</details>`;
   const chips = (names, on) =>
     names
       .map(
@@ -219,21 +326,44 @@ function customize(d) {
  <div id="selection" role="status"></div>
  </section>`;
 }
-function dish(id) {
-  const d = DISH[id],
-    pick = slot
-      ? { ...slot }
-      : {
-          day: todayName(),
-          meal: new Date().getHours() < 17 ? "Comida" : "Cena",
-        };
-  modal(`<div class="cover">${pic(id)}</div><div class="pad"><h2 id="title">${esc(d.n)}</h2><p>${esc(d.ds)}</p>
+function ingredientList(d) {
+  return `<ul>${d.ing
+    .map((name) => {
+      const [quantity, u] = quantityFor(d, name);
+      return `<li>${esc(name)} · ${esc(amount({ [u]: quantity }))}</li>`;
+    })
+    .join("")}</ul>`;
+}
+function dish(id, replacing = null, chosen = null) {
+  if (id === "poke" && !chosen)
+    return createBowl({
+      modal,
+      dialog: dlg,
+      confirm: (key) => dish(id, replacing, key),
+    });
+
+  const d = orderDish(chosen || id),
+    meals = mealsFor(d);
+  const day = replacing?.day || slot?.day || todayName();
+  const wanted =
+    replacing?.meal ||
+    slot?.meal ||
+    (new Date().getHours() < 17 ? "Comida" : "Cena");
+  const pick = { day, meal: meals.includes(wanted) ? wanted : meals[0] };
+  modal(`<div class="cover">${pic(id)}</div><div class="pad"><h2 id="title">${esc(d.n)}</h2>${badges(d)}<p>${esc(d.parts ? d.note : d.ds)}</p>
+ <small>${esc(serving(d))}</small>
+ ${d.parts?.[2].some((i) => i === 1 || i === 2) ? `<p class="changes">${fishCare}</p>` : ""}
  ${customize(d)}
+ ${
+   replacing
+     ? `<p>${pick.day} · ${pick.meal}</p>`
+     : `
  <h3>¿Qué día?</h3><div class="seg">${DAYS.map((x) => `<button data-day="${x}" aria-label="${x}">${x.slice(0, 2)}</button>`).join("")}</div>
- <div class="seg"><button data-meal="Comida">Comida</button><button data-meal="Cena">Cena</button></div>
+ <div class="seg">${meals.map((meal) => `<button data-meal="${meal}">${meal}</button>`).join("")}</div>`
+ }
  <button class="pri full" id="add"></button>
  </div>`);
-  let key = id;
+  let key = chosen || id;
   const choices = [...dlg.querySelectorAll(".ingredient")];
   function select(button, on) {
     button.setAttribute("aria-pressed", on);
@@ -271,8 +401,14 @@ function dish(id) {
         "aria-pressed",
         b.dataset.day === pick.day || b.dataset.meal === pick.meal,
       );
-    $("#add").textContent =
-      `Pedir para el ${pick.day.toLowerCase()} · ${pick.meal}`;
+    if (!eligible(d, pick.meal, pick.day)) pick.meal = "Cena";
+    for (const b of dlg.querySelectorAll("[data-meal]")) {
+      b.disabled = !eligible(d, b.dataset.meal, pick.day);
+      b.setAttribute("aria-pressed", b.dataset.meal === pick.meal);
+    }
+    $("#add").textContent = replacing
+      ? "Confirmar cambio"
+      : `Pedir para el ${pick.day.toLowerCase()} · ${pick.meal}`;
   }
   update();
   for (const b of dlg.querySelectorAll(".seg button"))
@@ -282,6 +418,7 @@ function dish(id) {
     };
   $("#add").onclick = () => {
     dlg.close();
+    if (replacing) return review("swap", key, replacing, "Plato cambiado");
     save(
       "je_add",
       { p_day: pick.day, p_meal: pick.meal, p_dish: key },
@@ -565,7 +702,7 @@ function recipePanel() {
   return `<section class="guide" id="guide" aria-label="Receta paso a paso">
  <div class="guidePhoto">${pic(d.id)}<button class="close" data-action="exit" aria-label="Cerrar receta">${icon("x")}</button></div>
  <div class="steps"><h2>${esc(d.n)}</h2>${note(d)}
- <details><summary>Ingredientes · ${d.ing.length}</summary>${esc(d.ing.join(" · "))}</details>
+ <p class="portions">${esc(serving(d))}</p><details><summary>Ingredientes · ${d.ing.length}</summary>${ingredientList(d)}</details>
  <div class="track">${steps.map((_, i) => `<i class="${i <= index ? "passed" : ""}"></i>`).join("")}</div>
  <div aria-live="polite"><b>Paso ${index + 1} de ${steps.length}</b><p>${esc(steps[index])}</p></div>
  <div class="actions"><button data-action="prev" class="ghost" ${index === 0 ? "disabled" : ""}>${icon("arrow-left")}Anterior</button>
@@ -592,7 +729,7 @@ function kitchen() {
    const count = S.plan.filter((p) => p.day === x).length;
    return `<button data-kday="${x}" aria-label="${x}, ${count} pedidos" aria-pressed="${x === day}">${x === today ? "Hoy" : x.slice(0, 3)}<small>${count || "–"}</small></button>`;
  }).join("")}</div>
- <div class="meals">${["Cena", "Comida"]
+ ${wishes()}<div class="meals">${["Cena", "Comida", "Desayuno"]
    .map((meal) => {
      const list = orders.filter((p) => p.meal === meal);
      return `<section class="course"><h2>${meal} ${day === today ? "de hoy" : "del " + day.toLowerCase()}</h2>
@@ -649,7 +786,17 @@ async function refresh() {
       const removed = S.plan.some(
         (p) => !next.plan.some((item) => item.id === p.id),
       );
-      if (added.length || removed) {
+      const wish = next.plan.find(
+        (p) =>
+          p.craving && p.craving !== S.plan.find((x) => x.id === p.id)?.craving,
+      );
+      const swapped = next.plan.find((p) =>
+        S.plan.some((x) => x.id === p.id && x.dish !== p.dish),
+      );
+      if (wish || swapped) {
+        say(wish ? "Antojo · " + wish.craving : "Cambio · " + rowName(swapped));
+        chime();
+      } else if (added.length || removed) {
         say(
           added.length
             ? added
@@ -735,6 +882,17 @@ async function save(fn, args, message = "Guardado") {
         return;
       }
       if (fn === "je_add") announce(activeToken, args);
+      if (
+        fn === "je_review" &&
+        ["wish", "swap"].includes(args.p_action) &&
+        args.p_value
+      ) {
+        const p = S.plan.find((row) => row.id === args.p_id);
+        if (p)
+          notify(activeToken, "notify", {
+            text: `${me} · ${p.day} · ${p.meal} · ${args.p_action === "wish" ? "Antojo: " + args.p_value : rowName(p)}`,
+          }).catch(() => {});
+      }
     }
     if (fn === "je_add" && slot) go("week");
     say(message);
@@ -771,7 +929,9 @@ function announce(token, args) {
   notify(token, "notify", { text }).catch(() => {});
 }
 const pushReady = () =>
-  "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+  "serviceWorker" in navigator &&
+  "PushManager" in window &&
+  "Notification" in window;
 async function pushStatus() {
   const b = $("#push"),
     info = $("#pushInfo");
@@ -785,7 +945,8 @@ async function pushStatus() {
   }
   try {
     const sub = await (await swReady()).pushManager.getSubscription();
-    const on = !!sub && (await rpc(code, "je_push", { p_action: "status" }))?.on;
+    const on =
+      !!sub && (await rpc(code, "je_push", { p_action: "status" }))?.on;
     if (!$("#push")) return;
     b.dataset.on = on ? "1" : "";
     b.textContent = on ? "Desactivar avisos" : "Activar avisos";
@@ -796,9 +957,14 @@ async function pushStatus() {
   b.onclick = pushToggle;
 }
 const swReady = () =>
-  Promise.race([navigator.serviceWorker.ready, new Promise((_, no) => setTimeout(() => no(new Error("net")), 5000))]);
+  Promise.race([
+    navigator.serviceWorker.ready,
+    new Promise((_, no) => setTimeout(() => no(new Error("net")), 5000)),
+  ]);
 const keyBytes = (k) =>
-  Uint8Array.from(atob(k.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+  Uint8Array.from(atob(k.replace(/-/g, "+").replace(/_/g, "/")), (c) =>
+    c.charCodeAt(0),
+  );
 async function pushToggle() {
   const b = $("#push");
   b.disabled = true;
@@ -807,7 +973,10 @@ async function pushToggle() {
     let sub = await reg.pushManager.getSubscription();
     if (b.dataset.on) {
       if (sub) {
-        await rpc(code, "je_push", { p_action: "unsubscribe", p_sub: sub.toJSON() });
+        await rpc(code, "je_push", {
+          p_action: "unsubscribe",
+          p_sub: sub.toJSON(),
+        });
         await sub.unsubscribe();
       }
       say("Avisos desactivados");
@@ -822,46 +991,77 @@ async function pushToggle() {
         userVisibleOnly: true,
         applicationServerKey: keyBytes(key),
       });
-      await rpc(code, "je_push", { p_action: "subscribe", p_sub: sub.toJSON() });
+      await rpc(code, "je_push", {
+        p_action: "subscribe",
+        p_sub: sub.toJSON(),
+      });
       say("¡Avisos activados! Mara te avisará 🐾");
     }
   } catch (e) {
-    say(e.message === "auth" ? problem(e) : "No se pudieron cambiar los avisos");
+    say(
+      e.message === "auth" ? problem(e) : "No se pudieron cambiar los avisos",
+    );
   } finally {
     pushStatus();
   }
 }
 
 // ---- Ruleta de Coco Express ----
-const WHEEL_COLORS = ["#e8543a", "#f2a33a", "#3a9d6b", "#c0392b", "#8e44ad", "#2e86c1", "#d35400", "#16a085"];
+const WHEEL_COLORS = [
+  "#e8543a",
+  "#f2a33a",
+  "#3a9d6b",
+  "#c0392b",
+  "#8e44ad",
+  "#2e86c1",
+  "#d35400",
+  "#16a085",
+];
 async function wheel() {
-  modal(`<div class="pad roulette"><h2 id="title">¿Qué pedimos?</h2><p>Gira la ruleta de Coco Express. Podéis editar las opciones.</p><div id="wbox"><p>Cargando…</p></div></div>`);
+  modal(
+    `<div class="pad roulette"><h2 id="title">¿Qué pedimos?</h2><p>Gira la ruleta de Coco Express. Podéis editar las opciones.</p><div id="wbox"><p>Cargando…</p></div></div>`,
+  );
   let items = [],
     angle = 0,
     spinning = false,
-    pick = { day: todayName(), meal: new Date().getHours() < 17 ? "Comida" : "Cena" };
+    pick = {
+      day: todayName(),
+      meal: new Date().getHours() < 17 ? "Comida" : "Cena",
+    };
   const token = code;
   async function call(args) {
     try {
       const r = await rpc(token, "je_wheel", args);
       if (Array.isArray(r))
-        items = r.filter((x) => x && typeof x.label === "string" && Number.isSafeInteger(Number(x.id)));
+        items = r.filter(
+          (x) =>
+            x &&
+            typeof x.label === "string" &&
+            Number.isSafeInteger(Number(x.id)),
+        );
       draw();
     } catch (e) {
       if (e.message === "auth") return leave(problem(e));
-      if ($("#wbox")) $("#wbox").innerHTML = `<p class="notice">${esc(problem(e))}</p>`;
+      if ($("#wbox"))
+        $("#wbox").innerHTML = `<p class="notice">${esc(problem(e))}</p>`;
     }
   }
   function svg() {
     const n = items.length,
       seg = 360 / n,
-      pt = (a, r) => [r * Math.sin((a * Math.PI) / 180), -r * Math.cos((a * Math.PI) / 180)].map((v) => v.toFixed(2)).join(",");
+      pt = (a, r) =>
+        [r * Math.sin((a * Math.PI) / 180), -r * Math.cos((a * Math.PI) / 180)]
+          .map((v) => v.toFixed(2))
+          .join(",");
     return `<svg viewBox="-110 -110 220 220" id="wsvg" style="transform:rotate(${angle}deg)">${items
       .map((it, i) => {
         const a0 = i * seg,
           a1 = a0 + seg,
           mid = a0 + seg / 2;
-        const path = n === 1 ? `<circle r="100" fill="${WHEEL_COLORS[0]}"/>` : `<path d="M0,0 L${pt(a0, 100)} A100,100 0 ${seg > 180 ? 1 : 0},1 ${pt(a1, 100)} Z" fill="${WHEEL_COLORS[i % WHEEL_COLORS.length]}"/>`;
+        const path =
+          n === 1
+            ? `<circle r="100" fill="${WHEEL_COLORS[0]}"/>`
+            : `<path d="M0,0 L${pt(a0, 100)} A100,100 0 ${seg > 180 ? 1 : 0},1 ${pt(a1, 100)} Z" fill="${WHEEL_COLORS[i % WHEEL_COLORS.length]}"/>`;
         return `${path}<text transform="rotate(${mid}) translate(0,-62) rotate(${mid > 90 && mid < 270 ? 180 : 0})" text-anchor="middle" dominant-baseline="middle">${esc(it.label.slice(0, 12))}</text>`;
       })
       .join("")}<circle r="16" class="hub"/></svg>`;
@@ -869,8 +1069,12 @@ async function wheel() {
   function draw() {
     const box = $("#wbox");
     if (!box) return;
-    box.innerHTML = `${items.length ? `<div class="wheelwrap"><div class="pointer"></div>${svg()}</div>
- <button class="pri full" id="spin">${icon("dices")}¡Girar!</button>` : "<p>Añade alguna opción para girar.</p>"}
+    box.innerHTML = `${
+      items.length
+        ? `<div class="wheelwrap"><div class="pointer"></div>${svg()}</div>
+ <button class="pri full" id="spin">${icon("dices")}¡Girar!</button>`
+        : "<p>Añade alguna opción para girar.</p>"
+    }
  <div id="wresult" role="status"></div>
  <details><summary>Editar opciones (${items.length})</summary>
  <div class="wlist">${items.map((it) => `<span class="wchip">${esc(it.label)}<button aria-label="Quitar ${esc(it.label)}" data-wrm="${Number(it.id)}">×</button></span>`).join("")}</div>
@@ -882,7 +1086,8 @@ async function wheel() {
       if (v) call({ p_action: "add", p_label: v });
     };
     for (const x of box.querySelectorAll("[data-wrm]"))
-      x.onclick = () => call({ p_action: "remove", p_id: Number(x.dataset.wrm) });
+      x.onclick = () =>
+        call({ p_action: "remove", p_id: Number(x.dataset.wrm) });
   }
   function spin() {
     if (spinning || !items.length) return;
@@ -891,10 +1096,13 @@ async function wheel() {
     const i = crypto.getRandomValues(new Uint32Array(1))[0] % items.length,
       seg = 360 / items.length,
       jitter = (Math.random() - 0.5) * seg * 0.6;
-    angle += 360 * 5 + (360 - ((angle % 360) + (i + 0.5) * seg + jitter) % 360);
+    angle +=
+      360 * 5 + (360 - (((angle % 360) + (i + 0.5) * seg + jitter) % 360));
     const w = $("#wsvg"),
       reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    w.style.transition = reduce ? "none" : "transform 4s cubic-bezier(.17,.67,.2,1)";
+    w.style.transition = reduce
+      ? "none"
+      : "transform 4s cubic-bezier(.17,.67,.2,1)";
     w.style.transform = `rotate(${angle}deg)`;
     setTimeout(() => result(items[i]), reduce ? 50 : 4100);
   }
@@ -902,10 +1110,12 @@ async function wheel() {
     spinning = false;
     if (!$("#wresult")) return;
     if ($("#spin")) $("#spin").disabled = false;
-    const seg = () => `<div class="seg">${DAYS.map((x) => `<button type="button" data-day="${x}" aria-pressed="${x === pick.day}">${x.slice(0, 2)}</button>`).join("")}</div>
+    const seg =
+      () => `<div class="seg">${DAYS.map((x) => `<button type="button" data-day="${x}" aria-pressed="${x === pick.day}">${x.slice(0, 2)}</button>`).join("")}</div>
  <div class="seg"><button type="button" data-meal="Comida" aria-pressed="${pick.meal === "Comida"}">Comida</button><button type="button" data-meal="Cena" aria-pressed="${pick.meal === "Cena"}">Cena</button></div>`;
     const paint = () => {
-      $("#wresult").innerHTML = `<h3>¡Toca ${esc(it.label)}!</h3>${seg()}<button class="pri full" id="wsave">Apuntar para el ${pick.day.toLowerCase()} · ${pick.meal}</button>`;
+      $("#wresult").innerHTML =
+        `<h3>¡Toca ${esc(it.label)}!</h3>${seg()}<button class="pri full" id="wsave">Apuntar para el ${pick.day.toLowerCase()} · ${pick.meal}</button>`;
       for (const b of $("#wresult").querySelectorAll(".seg button"))
         b.onclick = () => {
           Object.assign(pick, b.dataset);
@@ -913,7 +1123,16 @@ async function wheel() {
         };
       $("#wsave").onclick = () => {
         dlg.close();
-        save("je_add", { p_day: pick.day, p_meal: pick.meal, p_dish: "delivery", p_note: it.label }, `¡${it.label} apuntado!`);
+        save(
+          "je_add",
+          {
+            p_day: pick.day,
+            p_meal: pick.meal,
+            p_dish: "delivery",
+            p_note: it.label,
+          },
+          `¡${it.label} apuntado!`,
+        );
       };
     };
     paint();
@@ -922,34 +1141,52 @@ async function wheel() {
 }
 
 // ---- Historial ----
-async function history() {
-  modal(`<div class="pad"><h2 id="title">Historial</h2><div id="hbox"><p>Cargando…</p></div></div>`);
+async function showHistory() {
+  modal(
+    `<div class="pad"><h2 id="title">Historial</h2><div id="hbox"><p>Cargando…</p></div></div>`,
+  );
   const token = code;
   try {
     const h = await rpc(token, "je_history");
     const box = $("#hbox");
     if (!box || token !== code) return;
-    const name = (r) => (r.dish === "delivery" && r.note ? "Pedimos " + r.note : orderDish(r.dish)?.n || "Plato");
+    const name = (r) =>
+      r.dish === "delivery" && r.note
+        ? "Pedimos " + r.note
+        : orderDish(r.dish)?.n || "Plato";
     const top = Array.isArray(h?.top) ? h.top : [],
       recent = Array.isArray(h?.recent) ? h.recent : [];
     const max = Math.max(1, ...top.map((t) => Number(t.n) || 0));
-    const date = (v) => new Date(v).toLocaleDateString("es-ES", { day: "numeric", month: "short" });
+    const date = (v) =>
+      new Date(v).toLocaleDateString("es-ES", {
+        day: "numeric",
+        month: "short",
+      });
     box.innerHTML = top.length
       ? `<h3>Lo más pedido</h3><div class="bars">${top
-          .map((t) => `<div class="bar"><span>${esc(name(t))}</span><i style="width:${((Number(t.n) || 0) / max) * 100}%"></i><b>${Number(t.n) || 0}</b></div>`)
+          .map(
+            (t) =>
+              `<div class="bar"><span>${esc(name(t))}</span><i style="width:${((Number(t.n) || 0) / max) * 100}%"></i><b>${Number(t.n) || 0}</b></div>`,
+          )
           .join("")}</div>
  <h3>Últimos pedidos</h3><ul class="hist">${recent
    .map((r) => {
-     const base = String(r.dish).split("_v1_")[0];
-     return `<li><div><strong>${esc(name(r))}</strong><small>${esc(r.day)} · ${esc(r.meal)}${r.who ? " · " + esc(r.who) : ""} · ${esc(date(r.at))}</small></div>${base !== "delivery" && Object.hasOwn(DISH, base) ? `<button class="ghost" data-again="${base}">Otra vez</button>` : ""}</li>`;
+     const base = orderDish(r.dish)?.id;
+     return `<li><div><strong>${esc(name(r))}</strong><small>${esc(r.day)} · ${esc(r.meal)}${r.who ? " · " + esc(r.who) : ""} · ${esc(date(r.at))}</small></div>${base !== "delivery" && Object.hasOwn(DISH, base) ? `<button class="ghost" data-again="${base}" data-original="${esc(r.dish)}">Otra vez</button>` : ""}</li>`;
    })
    .join("")}</ul>`
       : "<p>Aún no hay pedidos guardados. Empezarán a aparecer a partir de ahora.</p>";
     for (const b of box.querySelectorAll("[data-again]"))
-      b.onclick = () => dish(b.dataset.again);
+      b.onclick = () =>
+        dish(
+          b.dataset.again,
+          null,
+          b.dataset.original.startsWith("poke_p2_") ? b.dataset.original : null,
+        );
   } catch (e) {
     if (e.message === "auth") leave(problem(e));
-    else if ($("#hbox")) $("#hbox").innerHTML = `<p class="notice">${esc(problem(e))}</p>`;
+    else if ($("#hbox"))
+      $("#hbox").innerHTML = `<p class="notice">${esc(problem(e))}</p>`;
   }
 }
 document.addEventListener("click", async (e) => {
@@ -965,6 +1202,38 @@ document.addEventListener("click", async (e) => {
     return;
   }
   const { v, filter, fav, d, rm, meal } = b.dataset;
+  const data = b.dataset;
+  if (data.quick) {
+    quick = quick === data.quick ? "" : data.quick;
+    cur = null;
+    q = "";
+    render();
+    $(".quick").scrollIntoView({ block: "nearest" });
+    return;
+  }
+  if (data.suggest) {
+    slot = { day: data.forDay, meal: data.forMeal };
+    dish(data.suggest);
+    return;
+  }
+  if (data.joker !== undefined)
+    return review(
+      "wildcard",
+      S.review?.wildcard === data.joker ? "" : data.joker,
+    );
+  const row = S.plan.find(
+    (p) => p.id === Number(data.swap || data.wish || data.id || data.resolve),
+  );
+  if (row && data.swap) return changeDish(row);
+  if (row && data.wish) return requestWish(row);
+  if (row && data.resolve) return review("wish", "", row, "Antojo atendido");
+  if (row && data.vote)
+    return review(
+      "rate",
+      row.vote === +data.vote ? 0 : data.vote,
+      row,
+      "Gracias por valorar",
+    );
   if (b.id === "awake") {
     if (wakeLock) stopAwake();
     else {
@@ -1027,6 +1296,9 @@ document.addEventListener("click", async (e) => {
     else b.setAttribute("aria-pressed", favorites.has(fav));
   } else if (filter !== undefined) {
     if (view === "fav") go("home");
+    quick = "";
+    for (const chip of document.querySelectorAll(".quick button"))
+      chip.setAttribute("aria-pressed", false);
     cur = filter || null;
     q = "";
     $("#q").value = "";
@@ -1037,11 +1309,14 @@ document.addEventListener("click", async (e) => {
       $(".chips").scrollIntoView({ block: "start" });
   } else if (d) dish(d);
   else if (b.id === "wheel") wheel();
-  else if (b.id === "history") history();
+  else if (b.id === "history") showHistory();
   else if (b.id === "random") {
-    const list = search(q, cur);
-    dish(list[Math.floor(Math.random() * list.length)].id);
+    const list = visible();
+    if (list.length) dish(surprise(list, S.review?.ratings).id);
   } else if (meal) {
+    cur = null;
+    q = "";
+    quick = "";
     slot = { day: b.dataset.slot, meal };
     view = "home";
     render();
@@ -1079,6 +1354,8 @@ root.oninput = (e) => {
 root.onchange = (e) => {
   const k = e.target.dataset.k,
     v = e.target.checked;
+  if (e.target.dataset.task)
+    return review(v ? "done" : "undo", e.target.dataset.task);
   if (k)
     save("je_toggle", { p_item: k, p_done: v }, v ? "Al carrito" : "Pendiente");
 };

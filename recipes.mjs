@@ -1,3 +1,4 @@
+import { dishes } from "./catalog.mjs";
 export const recipes = {
   pizza: [
     "Precalienta el horno según las instrucciones de la masa. Corta los champiñones en láminas finas y escurre la mozzarella.",
@@ -117,7 +118,9 @@ const prep = {
   Atún: "Escurre el atún de la lata y desmenúzalo.",
   Mozzarella: "Escurre la mozzarella y córtala en trozos.",
 };
+for (const entry of dishes) recipes[entry.id] = entry.steps;
 export function stepsFor(d) {
+  if (d.steps) return d.steps;
   if (!d.note) return recipes[d.id];
   const has = (name) => d.ing.includes(name);
   const steps = [];
